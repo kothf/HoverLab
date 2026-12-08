@@ -23,6 +23,7 @@ export const RU: Record<string, string> = {
 
   // Library notes
   'max current/power est.': 'макс. ток/мощность оценены',
+  'max power est.': 'макс. мощность оценена',
   'I₀ est.': 'I₀ оценён',
   'I₀ and max ratings est.': 'I₀ и макс. параметры оценены',
   'Rm, I₀ and max ratings est.': 'Rm, I₀ и макс. параметры оценены',
