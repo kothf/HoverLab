@@ -77,6 +77,8 @@ export interface PropConfig {
   ct: number | null; // static thrust coefficient, null = estimate from geometry
   cp: number | null; // static power coefficient, null = estimate from geometry
   weight: number | null; // g, null = estimate
+  /** Measured [J, CT, CP] rows against advance ratio, J = 0 first; shapes Ct and Cp at speed. */
+  table?: number[][] | null;
 }
 
 /** One measured bench point for a single motor and prop. */
@@ -268,6 +270,8 @@ export interface Results {
   windHold: { ok: boolean; throttle: number; tilt: number; current: number; time: number } | null;
   /** Top speed is set by the flight controller's tilt limit rather than by power. */
   tiltLimited: boolean;
+  /** Rough hover sound level at 1 m, dB (±6 dB); null when it cannot hover. */
+  noise: number | null;
   motorOut: { survivable: boolean; throttle: number | null; usable: number };
   control: { attitude: number; yawAccel: number | null }; // share; deg/s²
   maxPayload: number; // extra payload g at which hover throttle hits the limit

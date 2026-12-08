@@ -32,7 +32,7 @@ export function applyPart(c: Config, kind: ComponentKind, part: AnyPart): Config
     }
     case 'prop': {
       const p = part as PropItem;
-      return { ...c, prop: { name, diameter: p.diameter, pitch: p.pitch, blades: p.blades, ct: p.ct ?? null, cp: p.cp ?? null, weight: p.weight ?? null } };
+      return { ...c, prop: { name, diameter: p.diameter, pitch: p.pitch, blades: p.blades, ct: p.ct ?? null, cp: p.cp ?? null, weight: p.weight ?? null, table: p.table ?? null } };
     }
   }
 }

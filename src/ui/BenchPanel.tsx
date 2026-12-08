@@ -5,6 +5,9 @@ import { fmtNum, unit } from '../lib/units';
 import { useUnits } from './context';
 import { HelpTip } from './HelpTip';
 import { NumberField, Section } from './fields';
+import { parseLog, summarizeLog, type LogSummary } from '../lib/logImport';
+import { LAYOUTS } from '../engine/physics';
+import { hoverAt, buildDrive, sum, weightBreakdown } from '../engine/simulate';
 import { useT } from '../i18n';
 
 interface Props {
@@ -49,6 +52,8 @@ export function BenchPanel({ config: c, onChange }: Props) {
   const [erpm, setErpm] = useState(false);
   const [last, setLast] = useState<FitResult | null>(null);
   const poles = c.motor.poles ?? 14;
+  const [log, setLog] = useState<{ name: string; samples: number; summary: LogSummary } | { error: string } | null>(null);
+  const modelHover = log && 'summary' in log ? hoverAt(buildDrive(c), sum(weightBreakdown(c))) : null;
   const thermal = bench.thermal ?? { minutes: 5, temp: 0, ambient: c.env.temperature };
 
   const set = (b: Partial<BenchData>) => onChange({ ...c, bench: { ...bench, ...b } });
@@ -145,6 +150,50 @@ export function BenchPanel({ config: c, onChange }: Props) {
           </label>
         </div>
       )}
+      <h4 className="bench-sub">{t('Flight log')}</h4>
+      <p className="muted small">{t('Import a CSV export of a Betaflight/INAV blackbox or an ArduPilot log. HoverLab averages current, voltage and eRPM by throttle, takes the most common throttle as hover, and compares with the model.')}</p>
+      <div className="row wrap">
+        <label className="btn small">
+          {t('Import flight log (CSV)')}
+          <input
+            type="file"
+            accept=".csv,.txt,text/csv"
+            hidden
+            onChange={async (e) => {
+              const f = e.target.files?.[0];
+              e.target.value = '';
+              if (!f) return;
+              const parsed = parseLog(await f.text());
+              if (!parsed) {
+                setLog({ error: t('No throttle column found in {name}.', { name: f.name }) });
+                return;
+              }
+              const motors = LAYOUTS[c.frame.layout].motors;
+              const auw = sum(weightBreakdown(c));
+              setLog({ name: f.name, summary: summarizeLog(parsed, motors, c.frame.accessoryCurrent, poles, auw / motors), samples: parsed.samples.length });
+            }}
+          />
+        </label>
+        {log && 'summary' in log && (
+          <button className="btn small" onClick={() => set({ rows: [...bench.rows, ...log.summary.rows] })}>
+            {t('Add {n} rows to the bench data', { n: log.summary.rows.length })}
+          </button>
+        )}
+      </div>
+      {log && 'error' in log && <p className="field-error">{log.error}</p>}
+      {log && 'summary' in log && (
+        <p className="small">
+          {t('{name}: {n} samples. Hover at {a} throttle and {b} in the log; the model says {c} and {d}.', {
+            name: log.name,
+            n: log.samples,
+            a: `${fmtNum(log.summary.hoverThrottle * 100, 0)} %`,
+            b: log.summary.hoverCurrent != null ? `${fmtNum(log.summary.hoverCurrent, 1)} ${t('A')}` : '—',
+            c: modelHover ? `${fmtNum(modelHover.throttle * 100, 0)} %` : '—',
+            d: modelHover ? `${fmtNum(modelHover.batteryCurrent, 1)} ${t('A')}` : '—',
+          })}
+        </p>
+      )}
+
       <h4 className="bench-sub">{t('Motor temperature')}</h4>
       <p className="muted small">{t('Hover for a few minutes, land and measure the motor bell. HoverLab scales the thermal model to match.')}</p>
       <div className="grid3">

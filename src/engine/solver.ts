@@ -29,6 +29,24 @@ export interface Drive {
   throttleMax?: number;
   /** Factor on the motor's thermal resistance (cooling quality and thermal calibration). */
   rthFactor?: number;
+  /** Measured prop table as ratios to the static values: [J, CT/CT0, CP/CP0]. */
+  table?: number[][] | null;
+}
+
+/** Ct and Cp ratios to static at advance ratio J, interpolated; past the table, thrust runs out linearly. */
+export function tableRatios(table: number[][], j: number): { ct: number; cp: number } {
+  if (j <= table[0][0]) return { ct: table[0][1], cp: table[0][2] };
+  for (let i = 1; i < table.length; i++) {
+    if (j <= table[i][0]) {
+      const k = (j - table[i - 1][0]) / (table[i][0] - table[i - 1][0]);
+      return { ct: table[i - 1][1] + k * (table[i][1] - table[i - 1][1]), cp: table[i - 1][2] + k * (table[i][2] - table[i - 1][2]) };
+    }
+  }
+  const a = table[table.length - 2];
+  const b = table[table.length - 1];
+  const slope = (b[1] - a[1]) / (b[0] - a[0]);
+  const cpSlope = (b[2] - a[2]) / (b[0] - a[0]);
+  return { ct: Math.max(0, b[1] + slope * (j - b[0])), cp: Math.max(0.05 * table[0][2], b[2] + cpSlope * (j - b[0])) };
 }
 
 const TWO_PI = 2 * Math.PI;
@@ -162,7 +180,22 @@ export function inducedVelocity(vh: number, vNormal: number, vPlane: number): nu
  */
 export function opInFlight(dr: Drive, thrustPerMotorG: number, vNormal: number, vPlane: number): OperatingPoint {
   const thrustN = (thrustPerMotorG / 1000) * G;
-  const rpm = rpmForThrust(dr, thrustN);
+  let rpm = rpmForThrust(dr, thrustN);
+  let cpRatio = 1;
+  if (dr.table && vNormal > 0) {
+    // Measured data: thrust falls with the inflow through the disk, so the rotor must spin faster.
+    for (let k = 0; k < 30; k++) {
+      const r = tableRatios(dr.table, vNormal / ((rpm / 60) * dr.d));
+      if (r.ct <= 1e-4) return opAtRpm(dr, dr.kv * dr.voc * 4);
+      const next = rpmForThrust({ ...dr, ct: dr.ct * r.ct }, thrustN);
+      cpRatio = r.cp;
+      if (Math.abs(next - rpm) < 0.01) {
+        rpm = next;
+        break;
+      }
+      rpm = 0.5 * (rpm + next);
+    }
+  }
   const n = rpm / 60;
   const staticPower = dr.cp * dr.rho * n ** 3 * dr.d ** 5;
   const area = (Math.PI * dr.d * dr.d) / 4;
@@ -170,7 +203,8 @@ export function opInFlight(dr: Drive, thrustPerMotorG: number, vNormal: number, 
   const rest = Math.max(0, staticPower - thrustN * vh);
   const mu = n > 0 ? vPlane / (Math.PI * dr.d * n) : 0;
   const vi = inducedVelocity(vh, vNormal, vPlane);
-  const power = rest * (1 + 4.65 * mu * mu) + thrustN * (vi + vNormal);
+  // Measured Cp(J) replaces the profile part's growth with axial inflow; momentum theory keeps the induced part.
+  const power = rest * cpRatio * (1 + 4.65 * mu * mu) + thrustN * (vi + vNormal);
   return opAtRpm(dr, rpm, Math.max(power, 0));
 }
 
