@@ -1,6 +1,7 @@
 import { MAX_TEMP_WINDOW_S } from '../engine/solver';
 import type { Config, Msg, OperatingPoint, Results } from '../engine/types';
-import { tm, useT } from '../i18n';
+import { tName, tm, useT } from '../i18n';
+import { BomCard, CompareTable, FcCard, MissionCard, SensitivityCard } from './PlanningPanels';
 import { frameClass, wheelbaseMm } from '../lib/frame';
 import { fmt, fmtNum, fmtThrust } from '../lib/units';
 import { Charts, type Snapshot } from './Charts';
@@ -16,11 +17,12 @@ interface Props {
   snapshots: Snapshot[];
   onSnapshot: () => void;
   onRemoveSnapshot: (id: string) => void;
+  onChange: (c: Config) => void;
 }
 
 const pct = (v: number) => `${fmtNum(v * 100, 0)} %`;
 
-export function ResultsPanel({ config, results: r, errors, snapshots, onSnapshot, onRemoveSnapshot }: Props) {
+export function ResultsPanel({ config, results: r, errors, snapshots, onSnapshot, onRemoveSnapshot, onChange }: Props) {
   const system = useUnits();
   const t = useT();
   const errorCard = errors.length > 0 && (
@@ -132,7 +134,16 @@ export function ResultsPanel({ config, results: r, errors, snapshots, onSnapshot
 
       <Charts results={r} snapshots={snapshots} bench={config.bench?.rows} />
 
+      <CompareTable current={r} name={tName(config.name) || t('Current config')} snapshots={snapshots} />
+
       <MetricsTable config={config} r={r} />
+
+      <div className="planning-grid">
+        <MissionCard config={config} onChange={onChange} />
+        <SensitivityCard config={config} />
+        <FcCard config={config} results={r} />
+        <BomCard config={config} results={r} />
+      </div>
       </div>
     </div>
   );

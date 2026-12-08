@@ -13,7 +13,8 @@ import {
 } from '../engine/physics';
 import { useEffect, useMemo, useState } from 'react';
 import { fromS, kvRange, rewoundMotor } from '../engine/optimizer';
-import type { Chemistry, Config, Layout } from '../engine/types';
+import type { Chemistry, Config, Costs, Layout } from '../engine/types';
+import { billOfMaterials } from '../engine/planning';
 import { frameClass, maxPropForWheelbase, wheelbaseMm } from '../lib/frame';
 import { fmt } from '../lib/units';
 import { applyPart, type AnyPart } from './applyPart';
@@ -62,6 +63,10 @@ export function ConfigPanel({ config: c, library, auw, onChange, onDefine }: Pro
   const pick = (kind: ComponentKind) => (part: AnyPart) => onChange(applyPart(c, kind, part));
   const define = (kind: ComponentKind) => (query: string) => onDefine(kind, query);
 
+  const costs: Costs = c.costs ?? { currency: '$', frame: null, motor: null, prop: null, esc: null, battery: null, other: null };
+  const setCost = (p: Partial<Costs>) => onChange({ ...c, costs: { ...costs, ...p } });
+  const bomCost = billOfMaterials(c).cost;
+  const costSummary = bomCost == null ? t('no prices') : `${costs.currency}${Math.round(bomCost)}`;
   const kvFit = useMemo(() => (auw ? kvRange(c, auw) : null), [c, auw]);
   const rho = airDensity(c.env.elevation, c.env.temperature, c.env.qnh);
   const b = c.battery;
@@ -266,6 +271,23 @@ export function ConfigPanel({ config: c, library, auw, onChange, onDefine }: Pro
           <NumberField label="Weight" quantity="mass" value={c.prop.weight} auto={estimatePropWeight(c.prop.diameter, c.prop.blades)} onChange={(v) => up('prop', { weight: v })} step={1} />
           <NumberField label="Thrust const. Ct" value={c.prop.ct} auto={estimatePropCt(c.prop.diameter, c.prop.pitch, c.prop.blades)} onChange={(v) => up('prop', { ct: v })} step={0.005} />
           <NumberField label="Power const. Cp" value={c.prop.cp} auto={estimatePropCp(c.prop.diameter, c.prop.pitch, c.prop.blades)} onChange={(v) => up('prop', { cp: v })} step={0.005} />
+        </div>
+      </Section>
+
+      <Section icon="frame" title="Parts and cost" summary={costSummary} defaultOpen={false}>
+        <div className="grid2">
+          <SelectField<string>
+            label="Currency"
+            value={costs.currency}
+            options={['$', '€', '£', '₪', '₽', '¥'].map((x) => ({ value: x, label: x }))}
+            onChange={(v) => setCost({ currency: v })}
+          />
+          <NumberField label="Frame price" unitLabel={costs.currency} value={costs.frame} auto={0} onChange={(v) => setCost({ frame: v })} step={5} />
+          <NumberField label="Motor price (each)" unitLabel={costs.currency} value={costs.motor} auto={0} onChange={(v) => setCost({ motor: v })} step={1} />
+          <NumberField label="Prop price (each)" unitLabel={costs.currency} value={costs.prop} auto={0} onChange={(v) => setCost({ prop: v })} step={0.5} />
+          <NumberField label="ESC price (per motor)" unitLabel={costs.currency} value={costs.esc} auto={0} onChange={(v) => setCost({ esc: v })} step={1} />
+          <NumberField label="Battery price" unitLabel={costs.currency} value={costs.battery} auto={0} onChange={(v) => setCost({ battery: v })} step={5} />
+          <NumberField label="Other electronics price" unitLabel={costs.currency} value={costs.other} auto={0} onChange={(v) => setCost({ other: v })} step={5} />
         </div>
       </Section>
 

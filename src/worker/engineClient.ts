@@ -1,5 +1,6 @@
 import { optimize, type OptimizerResult, type OptimizerTargets } from '../engine/optimizer';
 import { simulate } from '../engine/simulate';
+import { sensitivity, type SensitivityRow } from '../engine/planning';
 import type { Config, SimulationOutcome } from '../engine/types';
 import type { EngineRequest } from './engine.worker';
 
@@ -42,6 +43,10 @@ class EngineClient {
     return this.send({ type: 'simulate', payload: c } as Omit<EngineRequest, 'id'>, () => simulate(c));
   }
 
+  sensitivity(c: Config): Promise<SensitivityRow[]> {
+    return this.send({ type: 'sensitivity', payload: c } as Omit<EngineRequest, 'id'>, () => sensitivity(c));
+  }
+
   optimize(t: OptimizerTargets): Promise<OptimizerResult> {
     return this.send({ type: 'optimize', payload: t } as Omit<EngineRequest, 'id'>, () => optimize(t));
   }
@@ -50,3 +55,5 @@ class EngineClient {
 // Separate workers so a running optimizer sweep never delays live recalculation.
 export const simEngine = new EngineClient();
 export const optEngine = new EngineClient();
+/** Sensitivity runs about twenty simulations; its own worker keeps live results instant. */
+export const sensEngine = new EngineClient();

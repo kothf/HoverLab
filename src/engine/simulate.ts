@@ -23,6 +23,7 @@ import {
   maxPoint,
   opAtThrottle,
   opAtThrust,
+  opAtRpm,
   opInFlight,
   thermalModel,
   type Drive,
@@ -212,7 +213,7 @@ export function endCellVoltage(c: Config): number {
   return chem.full - (chem.full - chem.empty) * Math.min(c.battery.maxDischarge / 0.8, 1.15);
 }
 
-const sum = (w: WeightBreakdown) => w.frame + w.payload + w.motors + w.props + w.escs + w.battery;
+export const sum = (w: WeightBreakdown) => w.frame + w.payload + w.motors + w.props + w.escs + w.battery;
 
 export function hoverAt(dr: Drive, auwG: number): OperatingPoint | null {
   const op = opAtThrust(dr, auwG / dr.motors);
@@ -238,27 +239,45 @@ function mixedCurrent(dr: Drive, hover: OperatingPoint, max: OperatingPoint): nu
   return 0.7 * hover.batteryCurrent + 0.3 * mid.batteryCurrent;
 }
 
-/** Climb and forward-flight performance from momentum theory (see opInFlight). */
-function forwardFlight(dr: Drive, auwG: number, cdaFront: number, max: OperatingPoint, maxTiltDeg: number | null = null, wind = 0) {
+const perMotorG = (dr: Drive, thrustN: number) => ((thrustN / G) * 1000) / dr.motors;
+
+/** Vertical climb at vc m/s (negative for descent) with the top of the craft as the drag area. */
+export function climbFlight(dr: Drive, auwG: number, cdaFront: number, vc: number): OperatingPoint {
   const W = (auwG / 1000) * G;
   const cdaTop = cdaFront * 2.5;
+  if (vc >= 0) return opInFlight(dr, perMotorG(dr, W + 0.5 * dr.rho * vc * vc * cdaTop), vc, 0);
+  // Descent: momentum theory breaks down in the vortex-ring state, so use the common empirical
+  // fit P/P_h ≈ 1 − 0.5·|vc|/v_h, kept at or above 60 % of hover power.
+  const hover = opInFlight(dr, perMotorG(dr, W), 0, 0);
+  const area = (Math.PI * dr.d * dr.d) / 4;
+  const vh = Math.sqrt(W / dr.motors / (2 * dr.rho * area));
+  const k = Math.max(0.6, 1 - (0.5 * -vc) / vh);
+  return opAtRpm(dr, hover.rpm, hover.mechPowerPerMotor * k);
+}
+
+/** Level flight at airspeed v (m/s): disk tilted forward to balance drag; returns the tilt too. */
+export function levelFlight(dr: Drive, auwG: number, cdaFront: number, v: number): OperatingPoint & { tilt: number } {
+  const W = (auwG / 1000) * G;
+  const cdaTop = cdaFront * 2.5;
+  let theta = 0;
+  let T = W;
+  for (let k = 0; k < 8; k++) {
+    const cda = cdaFront * Math.cos(theta) + cdaTop * Math.sin(theta);
+    const drag = 0.5 * dr.rho * v * v * cda;
+    T = Math.hypot(W, drag);
+    theta = Math.atan2(drag, W);
+  }
+  // Forward-tilted disk: the free stream crosses it at V·sinθ and runs along it at V·cosθ.
+  return { ...opInFlight(dr, perMotorG(dr, T), v * Math.sin(theta), v * Math.cos(theta)), tilt: theta };
+}
+
+/** Climb and forward-flight performance from momentum theory (see opInFlight). */
+function forwardFlight(dr: Drive, auwG: number, cdaFront: number, max: OperatingPoint, maxTiltDeg: number | null = null, wind = 0) {
   // The static prop map overestimates thrust at high inflow; keep kinematic caps on pitch speed.
   const pitchSpeed = (max.rpm / 60) * dr.pitch;
-  const perMotorG = (thrustN: number) => ((thrustN / G) * 1000) / dr.motors;
 
-  const climbOp = (v: number) => opInFlight(dr, perMotorG(W + 0.5 * dr.rho * v * v * cdaTop), v, 0);
-  const cruise = (v: number) => {
-    let theta = 0;
-    let T = W;
-    for (let k = 0; k < 8; k++) {
-      const cda = cdaFront * Math.cos(theta) + cdaTop * Math.sin(theta);
-      const drag = 0.5 * dr.rho * v * v * cda;
-      T = Math.hypot(W, drag);
-      theta = Math.atan2(drag, W);
-    }
-    // Forward-tilted disk: the free stream crosses it at V·sinθ and runs along it at V·cosθ.
-    return { ...opInFlight(dr, perMotorG(T), v * Math.sin(theta), v * Math.cos(theta)), tilt: theta };
-  };
+  const climbOp = (v: number) => climbFlight(dr, auwG, cdaFront, v);
+  const cruise = (v: number) => levelFlight(dr, auwG, cdaFront, v);
   const tiltLimit = maxTiltDeg != null && maxTiltDeg > 0 ? (maxTiltDeg * Math.PI) / 180 : Infinity;
   const ok = (op: OperatingPoint & { tilt?: number }) => op.throttle <= 1 && (op.tilt ?? 0) <= tiltLimit + 1e-9;
 

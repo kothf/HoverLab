@@ -108,6 +108,27 @@ export interface BenchData {
   thermalFactor?: number | null;
 }
 
+/** One leg of a mission. value: climb/descend height (m), cruise distance (km), hover time (min). */
+export interface MissionSegment {
+  kind: 'climb' | 'cruise' | 'hover' | 'descend';
+  value: number;
+  /** Vertical speed for climb/descend, airspeed for cruise (m/s); unused for hover. */
+  speed: number;
+  /** Headwind for cruise (negative = tailwind), wind to hold for hover (m/s). */
+  wind: number;
+}
+
+/** Unit prices of the parts, in the chosen currency. */
+export interface Costs {
+  currency: string;
+  frame: number | null;
+  motor: number | null; // each
+  prop: number | null; // each
+  esc: number | null; // each, or the 4-in-1 board price divided by its motors
+  battery: number | null; // per pack
+  other: number | null; // FC, receiver, VTX, camera, wiring
+}
+
 export interface Config {
   name: string;
   env: EnvConfig;
@@ -117,6 +138,8 @@ export interface Config {
   motor: MotorConfig;
   prop: PropConfig;
   bench?: BenchData;
+  mission?: MissionSegment[];
+  costs?: Costs;
 }
 
 export interface OperatingPoint {
