@@ -473,3 +473,6 @@ td.danger, .danger-text { color: var(--danger); }
 .tornado-bar .down { background: var(--danger); }
 .compare .swatch, .chip .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: middle; }
 .mission-chart { margin: 8px 0; }
+.prop-table { margin-top: 10px; }
+.prop-table-text { width: 100%; font-family: ui-monospace, monospace; font-size: 12px; margin-top: 6px; background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px; }
+a.btn { text-decoration: none; display: inline-flex; align-items: center; }

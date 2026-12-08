@@ -701,6 +701,25 @@ export const RU: Record<string, string> = {
   "Climb": "Набор высоты",
   "Cruise": "Полёт",
   "Descend": "Снижение",
+  "Prop table needs at least 3 rows of J, CT, CP starting at J = 0": "В таблице пропеллера нужно не меньше 3 строк J, CT, CP, начиная с J = 0",
+  "Flight log": "Полётный лог",
+  "Import a CSV export of a Betaflight/INAV blackbox or an ArduPilot log. HoverLab averages current, voltage and eRPM by throttle, takes the most common throttle as hover, and compares with the model.": "Импортируйте CSV из blackbox Betaflight/INAV или лога ArduPilot. HoverLab усреднит ток, напряжение и eRPM по газу, примет самый частый газ за висение и сравнит с моделью.",
+  "Import flight log (CSV)": "Импорт полётного лога (CSV)",
+  "No throttle column found in {name}.": "В {name} не найден столбец газа.",
+  "Add {n} rows to the bench data": "Добавить {n} строк к данным стенда",
+  "{name}: {n} samples. Hover at {a} throttle and {b} in the log; the model says {c} and {d}.": "{name}: {n} записей. По логу висение на {a} газа и {b}; модель даёт {c} и {d}.",
+  "Opens a prefilled GitHub issue so the part can be added to the built-in library": "Открывает заполненное обращение на GitHub, чтобы деталь добавили во встроенную библиотеку",
+  "Submit": "Предложить",
+  "Measured Ct/Cp(J) table: {n} rows. Used for climb and speed instead of the static-only estimate.": "Измеренная таблица Ct/Cp(J): {n} строк. Используется для набора высоты и скорости вместо одной статической оценки.",
+  "No measured Ct/Cp(J) table: speed and climb use the static map with caps.": "Нет измеренной таблицы Ct/Cp(J): скорость и набор высоты считаются по статике с ограничениями.",
+  "Hide table": "Скрыть таблицу",
+  "Edit table": "Изменить таблицу",
+  "Paste a table": "Вставить таблицу",
+  "Remove table": "Удалить таблицу",
+  "Measured prop table": "Измеренная таблица пропеллера",
+  "Hover noise": "Шум при висении",
+  "≈{a} dB at 1 m, {b} dB at 10 m": "≈{a} дБ на 1 м, {b} дБ на 10 м",
+  "Ct/Cp(J) measured, UIUC": "Ct/Cp(J) измерены, UIUC",
 };
 
 /** Help bubble texts, keyed by the English label. */
@@ -864,4 +883,6 @@ export const HELP_RU: Record<string, string> = {
   "Flight controller setup": "Стартовые параметры, а не настройка. ArduPilot: MOT_THST_EXPO подобран под эту кривую тяги, MOT_THST_HOVER — точка висения на ней, пороги аккумулятора исходят из заданной полезной ёмкости, а гармонический режекторный фильтр настроен на частоту вращения винта при висении. Betaflight и INAV: напряжения банок, число полюсов, а для INAV ещё газ висения и ёмкость.",
   "Sensitivity": "Каждый параметр меняется отдельно на указанный шаг, и время висения и тяговооружённость пересчитываются. Полосы справа от центра — при увеличении параметра, слева — при уменьшении; зелёный означает больше времени висения. Вместе с ёмкостью меняется вес аккумулятора, а с диаметром пропеллера — шаг и вес винта.",
   "Parts list": "Все детали с количеством и весом; если цены указаны в «Детали и стоимость» — общая стоимость и цена минуты висения.",
+  "Measured prop table": "Данные продувки этого пропеллера: строки с относительной поступью J = V/(n·D), коэффициентом тяги CT и коэффициентом мощности CP, начиная со статической строки J = 0. Вставьте их с сайта UIUC Propeller Data Site или из данных производителя. HoverLab сохраняет введённые статические Ct/Cp и берёт из таблицы форму зависимости для набора высоты и полёта, поэтому максимальной скорости и скороподъёмности больше не нужны ограничения по шаговой скорости. У APC 10x4.7SF и 11x4.7SF в библиотеке уже есть данные UIUC.",
+  "Hover noise": "Приблизительный уровень шума при висении по суммарной мощности на валу и окружной скорости концов лопастей (шум резко растёт с окружной скоростью). Используйте для сравнения сборок: большие медленные пропеллеры при том же весе тише. Абсолютное значение может ошибаться на 6 дБ и больше; каждые 10 дБ воспринимаются примерно как вдвое громче.",
 };

@@ -75,6 +75,7 @@ export function validateMsgs(c: Config): Msg[] {
   if (!Number.isInteger(c.prop.blades) || c.prop.blades < 2 || c.prop.blades > 8) e.push({ tpl: 'Blade count must be 2–8' });
   if (c.prop.ct != null) pos(c.prop.ct, 'Thrust constant');
   if (c.prop.cp != null) pos(c.prop.cp, 'Power constant');
+  if (c.prop.table && c.prop.table.length && !propTableRatios(c.prop.table)) e.push({ tpl: 'Prop table needs at least 3 rows of J, CT, CP starting at J = 0' });
   if (!Number.isInteger(c.battery.s) || c.battery.s < 1 || c.battery.s > 24) e.push({ tpl: 'Cell count S must be 1–24' });
   if (!Number.isInteger(c.battery.p) || c.battery.p < 1 || c.battery.p > 20) e.push({ tpl: 'Parallel count P must be 1–20' });
   pos(c.battery.capacity, 'Battery capacity');
@@ -171,6 +172,14 @@ function dischargeFlight(c: Config, dr: Drive, auw: number) {
   return { points, time: t, end, endTw };
 }
 
+/** A measured [J, CT, CP] table as ratios to its static row, or null when absent or unusable. */
+export function propTableRatios(table: number[][] | null | undefined): number[][] | null {
+  if (!table || table.length < 3) return null;
+  const rows = [...table].filter((r) => r.length >= 3 && r.every(Number.isFinite) && r[0] >= 0).sort((a, b) => a[0] - b[0]);
+  if (rows.length < 3 || rows[0][0] !== 0 || !(rows[0][1] > 0) || !(rows[0][2] > 0)) return null;
+  return rows.map((r) => [r[0], r[1] / rows[0][1], r[2] / rows[0][2]]);
+}
+
 /** Calibration factors in use: the bench fit when it is switched on, else none. */
 export function activeCalibration(c: Config): Calibration | null {
   return c.bench?.apply && c.bench.fit ? c.bench.fit : null;
@@ -178,8 +187,9 @@ export function activeCalibration(c: Config): Calibration | null {
 
 export function buildDrive(c: Config, cal: Calibration | null = activeCalibration(c)): Drive {
   const layout = LAYOUTS[c.frame.layout];
-  const ct = c.prop.ct ?? estimatePropCt(c.prop.diameter, c.prop.pitch, c.prop.blades);
-  const cp = c.prop.cp ?? estimatePropCp(c.prop.diameter, c.prop.pitch, c.prop.blades);
+  const t0 = propTableRatios(c.prop.table) ? [...c.prop.table!].sort((a, b) => a[0] - b[0])[0] : null;
+  const ct = c.prop.ct ?? t0?.[1] ?? estimatePropCt(c.prop.diameter, c.prop.pitch, c.prop.blades);
+  const cp = c.prop.cp ?? t0?.[2] ?? estimatePropCp(c.prop.diameter, c.prop.pitch, c.prop.blades);
   const lead = (c.battery.leadResistance ?? 0) / 1000;
   const psu = c.battery.supplyVoltage != null && c.battery.supplyVoltage > 0 ? c.battery.supplyVoltage : null;
   return {
@@ -203,6 +213,7 @@ export function buildDrive(c: Config, cal: Calibration | null = activeCalibratio
     ambient: c.env.temperature,
     speedOfSound: speedOfSound(c.env.temperature),
     throttleMax: cal?.throttleMax ?? 1,
+    table: propTableRatios(c.prop.table),
     rthFactor: COOLING[c.motor.cooling ?? 'medium'] * (c.bench?.thermalFactor ?? 1),
   };
 }
@@ -302,8 +313,9 @@ function forwardFlight(dr: Drive, auwG: number, cdaFront: number, max: Operating
     return cap;
   };
 
-  const climb = limit(0.6 * pitchSpeed, (v) => ok(climbOp(v)));
-  const maxSpeed = limit(0.85 * pitchSpeed, (v) => ok(cruise(v)));
+  // With measured Ct(J) the thrust drop at speed is modelled, so the kinematic caps can go wide.
+  const climb = limit((dr.table ? 1.2 : 0.6) * pitchSpeed, (v) => ok(climbOp(v)));
+  const maxSpeed = limit((dr.table ? 1.5 : 0.85) * pitchSpeed, (v) => ok(cruise(v)));
 
   let range: Results['range'] = null;
   const speedCurve: SpeedPoint[] = [];
@@ -327,6 +339,20 @@ function forwardFlight(dr: Drive, auwG: number, cdaFront: number, max: Operating
   }
   const tiltLimited = Number.isFinite(tiltLimit) && maxSpeed > 0 && Math.abs(cruise(maxSpeed).tilt - tiltLimit) < 0.02;
   return { climb, maxSpeed, range, speedCurve, windHold, tiltLimited };
+}
+
+/**
+ * Rough hover sound level at 1 m (dB), for comparing designs: rotor noise grows with shaft power
+ * and about the fourth power of tip speed. Anchored so a 5" freestyle quad hovering (≈64 W shaft
+ * power, 61 m/s tips) gives 78 dB at 1 m, a typical figure for FPV quads. Only an indicator for
+ * comparing designs: expect ±6 dB or more in absolute terms.
+ */
+export function hoverNoise(hover: OperatingPoint | null, motors: number): number | null {
+  if (!hover) return null;
+  const power = hover.mechPowerPerMotor * motors;
+  const tip = hover.tipMach * 340.3;
+  if (!(power > 0 && tip > 0)) return null;
+  return 78 + 10 * Math.log10(power / 64) + 40 * Math.log10(tip / 61);
 }
 
 /** One motor fails: can the rest hold a level hover, and at what throttle? */
@@ -546,6 +572,7 @@ export function simulate(c: Config): SimulationOutcome {
     windHold: ff.windHold,
     tiltLimited: ff.tiltLimited,
     motorOut: motorOutCheck(c, dr, auw),
+    noise: hoverNoise(hover, dr.motors),
     control: controlMargins(c, dr, auw, hover, max),
     maxPayload,
     practicalPayload,

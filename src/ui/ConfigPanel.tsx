@@ -19,6 +19,7 @@ import { frameClass, maxPropForWheelbase, wheelbaseMm } from '../lib/frame';
 import { fmt } from '../lib/units';
 import { applyPart, type AnyPart } from './applyPart';
 import { BenchPanel } from './BenchPanel';
+import { PropTableField } from './PropTableField';
 import { ComponentPicker } from './ComponentPicker';
 import { useUnits } from './context';
 import { NumberField, Section, SelectField } from './fields';
@@ -272,6 +273,7 @@ export function ConfigPanel({ config: c, library, auw, onChange, onDefine }: Pro
           <NumberField label="Thrust const. Ct" value={c.prop.ct} auto={estimatePropCt(c.prop.diameter, c.prop.pitch, c.prop.blades)} onChange={(v) => up('prop', { ct: v })} step={0.005} />
           <NumberField label="Power const. Cp" value={c.prop.cp} auto={estimatePropCp(c.prop.diameter, c.prop.pitch, c.prop.blades)} onChange={(v) => up('prop', { cp: v })} step={0.005} />
         </div>
+        <PropTableField table={c.prop.table ?? null} onChange={(table) => up('prop', { table })} />
       </Section>
 
       <Section icon="frame" title="Parts and cost" summary={costSummary} defaultOpen={false}>

@@ -670,6 +670,25 @@ export const HE: Record<string, string> = {
   "Climb": "טיפוס",
   "Cruise": "שיוט",
   "Descend": "ירידה",
+  "Prop table needs at least 3 rows of J, CT, CP starting at J = 0": "טבלת המדחף צריכה לפחות 3 שורות של J, CT, CP החל מ-J = 0",
+  "Flight log": "יומן טיסה",
+  "Import a CSV export of a Betaflight/INAV blackbox or an ArduPilot log. HoverLab averages current, voltage and eRPM by throttle, takes the most common throttle as hover, and compares with the model.": "ייבאו קובץ CSV מ-blackbox של Betaflight/INAV או מיומן ArduPilot. HoverLab ממצע זרם, מתח ו-eRPM לפי מצערת, מתייחס למצערת הנפוצה ביותר כריחוף ומשווה למודל.",
+  "Import flight log (CSV)": "ייבוא יומן טיסה (CSV)",
+  "No throttle column found in {name}.": "לא נמצאה עמודת מצערת ב-{name}.",
+  "Add {n} rows to the bench data": "הוספת {n} שורות לנתוני העמדה",
+  "{name}: {n} samples. Hover at {a} throttle and {b} in the log; the model says {c} and {d}.": "{name}: {n} דגימות. ביומן ריחוף ב-{a} מצערת ו-{b}; המודל אומר {c} ו-{d}.",
+  "Opens a prefilled GitHub issue so the part can be added to the built-in library": "פותח issue ממולא מראש ב-GitHub כדי שהחלק יתווסף לספרייה המובנית",
+  "Submit": "הצעה",
+  "Measured Ct/Cp(J) table: {n} rows. Used for climb and speed instead of the static-only estimate.": "טבלת Ct/Cp(J) מדודה: {n} שורות. משמשת לטיפוס ולמהירות במקום ההערכה הסטטית בלבד.",
+  "No measured Ct/Cp(J) table: speed and climb use the static map with caps.": "אין טבלת Ct/Cp(J) מדודה: מהירות וטיפוס מחושבים מהמפה הסטטית עם מגבלות.",
+  "Hide table": "הסתרת הטבלה",
+  "Edit table": "עריכת הטבלה",
+  "Paste a table": "הדבקת טבלה",
+  "Remove table": "הסרת הטבלה",
+  "Measured prop table": "טבלת מדחף מדודה",
+  "Hover noise": "רעש בריחוף",
+  "≈{a} dB at 1 m, {b} dB at 10 m": "≈{a} dB ב-1 מ', {b} dB ב-10 מ'",
+  "Ct/Cp(J) measured, UIUC": "Ct/Cp(J) מדודים, UIUC",
 };
 
 /** Help bubble texts, keyed by the English label. */
@@ -818,4 +837,6 @@ export const HELP_HE: Record<string, string> = {
   "Flight controller setup": "פרמטרים להתחלה, לא כוונון. ArduPilot: MOT_THST_EXPO מותאם לעקומת הדחף הזו, MOT_THST_HOVER הוא נקודת הריחוף עליה, ספי הסוללה מבוססים על הקיבולת השמישה שהגדרתם, ומסנן ה-notch ההרמוני ממורכז על מהירות המדחף בריחוף. Betaflight ו-INAV: מתחי תאים, מספר קטבים, וב-INAV גם מצערת ריחוף וקיבולת.",
   "Sensitivity": "כל קלט משתנה לבד בצעד המוצג, וזמן הריחוף ויחס הדחף למשקל מחושבים מחדש. פסים מימין לקו האמצע הם להעלאת הקלט, משמאל להורדתו; ירוק פירושו יותר זמן ריחוף. קיבולת הסוללה משנה איתה את משקל הסוללה, וקוטר המדחף משנה גם את הפסיעה ואת משקל המדחף.",
   "Parts list": "כל החלקים עם הכמות והמשקל; עם מחירים תחת \"חלקים ועלות\", העלות הכוללת והעלות לדקת ריחוף.",
+  "Measured prop table": "נתוני מנהרת רוח למדחף הזה: שורות של יחס התקדמות J = V/(n·D), מקדם דחף CT ומקדם הספק CP, החל משורה סטטית J = 0. הדביקו מאתר UIUC Propeller Data Site או מנתוני היצרן. HoverLab שומר את Ct/Cp הסטטיים שהזנתם ומשתמש בצורת הטבלה לטיפוס ולטיסה קדימה, כך שהמהירות המרבית וקצב הטיפוס כבר לא צריכים את מגבלות מהירות הפסיעה. ל-APC 10x4.7SF ו-11x4.7SF בספרייה יש נתוני UIUC.",
+  "Hover noise": "רמת רעש משוערת בריחוף, לפי ההספק הכולל בציר ומהירות קצות הלהבים (הרעש עולה בחדות עם מהירות הקצה). השתמשו בה להשוואת תכנונים: מדחפים גדולים ואיטיים שקטים יותר לאותו משקל. הערך המוחלט עלול לטעות ב-6 dB ויותר; כל 10 dB נשמעים בערך כפליים חזק.",
 };

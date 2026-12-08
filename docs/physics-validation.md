@@ -55,11 +55,15 @@ Hover time, hover throttle, max thrust and currents are unchanged.
 
 The reported case: Emax MT2213 935KV, 1045 prop, 3S, full throttle measured 640 g at 9.5 A while the model gave about 1,170 g at 22 A. The uncalibrated model gives 640 g at about 9.0 A, so the prop and motor curve was right and only the full-throttle end point was off. The fit returns throttleMax ≈ 0.75 with Ct, Cp and Kv within 3 % of 1, pointing at supply sag or an uncalibrated ESC throttle range. `calibrate.test.ts` pins this.
 
+## Hover noise
+
+`hoverNoise` is an indicator, not a validated model: 10·log₁₀(shaft power) + 40·log₁₀(tip speed), anchored at 78 dB at 1 m for the 5" freestyle preset hovering. Expect ±6 dB or more in absolute terms.
+
 ## Open items (not changed, worth measuring)
 
 - **Motor thermal model.** R_th = 15/m^0.6 °C/W and c = 700 J/(kg·K) are not from a source. A materials-weighted heat capacity (steel stator ~460, copper 385, aluminium bell ~900, NdFeB ~440 J/(kg·K)) gives about 550, and forced-convection cooling should grow with prop-wash speed (Nu ∝ Re^0.6–0.8), which the model ignores. Until then, treat the full-throttle temperature as a rough indicator. A bench run with a thermocouple would let us calibrate both constants.
 - **Default cell resistance.** k/Ah gives 0.9 mΩ for a 5000 mAh LiPo cell, while charger readings for such cells are usually 2–4 mΩ. This only matters when the user leaves resistance at the default; a k/Ah^0.6 law fits hobby data better but needs a better source.
-- **Prop map at speed.** Thrust at full throttle is taken from static data. The UIUC data show C_T falling roughly linearly with advance ratio J, so top speed and climb above ~0.5 × pitch speed are still optimistic. Using measured C_T(J), C_P(J) tables would remove the caps.
+- **Prop map at speed.** Without a measured table, thrust at full throttle is taken from static data and the pitch-speed caps stay. With a C_T(J), C_P(J) table (UIUC format, `prop.table`), `opInFlight` solves the rpm for the thrust with C_T scaled by the table at J = V_n/(nD), scales the profile part of the power by C_P(J)/C_P(0), keeps momentum theory for the induced part, and widens the caps to 1.2× (climb) and 1.5× (speed) pitch speed, where the table's thrust runs out first. On the 450 preset (APC 10x4.7SF, UIUC vol. 1) top speed goes from the 13.6 m/s cap to 18.7 m/s, climb from the 9.6 m/s cap to 12.2 m/s, and best range from 11.8 to 10.2 km.
 
 ## Sources
 

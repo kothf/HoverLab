@@ -1,6 +1,7 @@
 import { ALIEXPRESS } from './aliexpress';
 import { b, e, f, m, p } from './builders';
 import { EXTENDED } from './extended';
+import { PROP_TABLES } from './propTables';
 import type { Chemistry, EscConfig, Layout, MotorConfig, PropConfig } from '../engine/types';
 
 // Built-in library. Values are typical figures from manufacturer listings and public test data,
@@ -124,7 +125,8 @@ const CORE: Library = {
 
 export const BUILTIN: Library = {
   motor: [...CORE.motor, ...ALIEXPRESS.motor, ...EXTENDED.motor],
-  prop: [...CORE.prop, ...ALIEXPRESS.prop, ...EXTENDED.prop],
+  // Props with measured UIUC data carry their Ct/Cp(J) table.
+  prop: [...CORE.prop, ...ALIEXPRESS.prop, ...EXTENDED.prop].map((p) => (PROP_TABLES[p.id] ? { ...p, table: PROP_TABLES[p.id].rows, note: p.note ?? 'Ct/Cp(J) measured, UIUC' } : p)),
   battery: [...CORE.battery, ...ALIEXPRESS.battery, ...EXTENDED.battery],
   esc: [...CORE.esc, ...ALIEXPRESS.esc, ...EXTENDED.esc],
   frame: [...CORE.frame, ...ALIEXPRESS.frame, ...EXTENDED.frame],

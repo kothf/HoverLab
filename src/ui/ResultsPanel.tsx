@@ -220,6 +220,7 @@ function MetricsTable({ config, r }: { config: Config; r: Results }) {
           <dt>{t('Prop Ct / Cp')}<HelpTip topic="Prop Ct / Cp" /></dt><dd>{fmtNum(r.propCt, 3)} / {fmtNum(r.propCp, 3)}{config.prop.ct == null ? ` ${t('(est.)')}` : ''}</dd>
         </dl>
         <dl>
+          <dt>{t('Hover noise')}<HelpTip topic="Hover noise" /></dt><dd>{r.noise != null ? t('≈{a} dB at 1 m, {b} dB at 10 m', { a: fmtNum(r.noise), b: fmtNum(r.noise - 20) }) : '—'}</dd>
           <dt>{t('Attitude margin')}<HelpTip topic="Attitude margin" /></dt><dd>{pct(r.control.attitude)}</dd>
           <dt>{t('Yaw authority')}<HelpTip topic="Yaw authority" /></dt><dd>{r.control.yawAccel != null ? `${fmtNum(r.control.yawAccel)} ${t('°/s²')}` : t('tail servo')}</dd>
           <dt>{t('One motor out')}<HelpTip topic="One motor out" /></dt>
