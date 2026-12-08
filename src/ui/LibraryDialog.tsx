@@ -80,23 +80,6 @@ function fromConfig(kind: ComponentKind, c: Config): Record<string, string> {
   }
 }
 
-/** Prefilled GitHub issue that proposes a custom part for the built-in library. */
-export function submitPartUrl(kind: ComponentKind, part: { brand: string; model: string }): string {
-  const { custom: _c, id: _i, ...data } = part as unknown as Record<string, unknown>;
-  const title = `Add ${kind}: ${part.brand} ${part.model}`;
-  const body = [
-    `Please add this ${kind} to the HoverLab library.`,
-    '',
-    '```json',
-    JSON.stringify(data, null, 2),
-    '```',
-    '',
-    'Source of the figures (datasheet, shop page or own measurement):',
-    '',
-  ].join('\n');
-  return `https://github.com/kothf/HoverLab/issues/new?${new URLSearchParams({ title, body, labels: 'part submission' })}`;
-}
-
 export function LibraryDialog({ library, custom, config, onChangeCustom, onClose, initialKind = 'motor', initialModel = null, onUse }: Props) {
   const t = useT();
   const [kind, setKind] = useState<ComponentKind>(initialKind);
@@ -262,11 +245,6 @@ export function LibraryDialog({ library, custom, config, onChangeCustom, onClose
                     }} aria-label={t('Use {name} in this build', { name: `${it.brand} ${it.model}` })}>
                     {t('Use')}
                   </button>
-                )}
-                {it.custom && (
-                  <a className="btn ghost small" href={submitPartUrl(kind, it)} target="_blank" rel="noopener noreferrer" title={t('Opens a prefilled GitHub issue so the part can be added to the built-in library')}>
-                    {t('Submit')}
-                  </a>
                 )}
                 {it.custom && (
                   <button className="btn ghost small" onClick={() => remove(it.id, `${it.brand} ${it.model}`)} aria-label={t('Delete {name}', { name: `${it.brand} ${it.model}` })}>

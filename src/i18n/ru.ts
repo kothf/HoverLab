@@ -708,8 +708,6 @@ export const RU: Record<string, string> = {
   "No throttle column found in {name}.": "В {name} не найден столбец газа.",
   "Add {n} rows to the bench data": "Добавить {n} строк к данным стенда",
   "{name}: {n} samples. Hover at {a} throttle and {b} in the log; the model says {c} and {d}.": "{name}: {n} записей. По логу висение на {a} газа и {b}; модель даёт {c} и {d}.",
-  "Opens a prefilled GitHub issue so the part can be added to the built-in library": "Открывает заполненное обращение на GitHub, чтобы деталь добавили во встроенную библиотеку",
-  "Submit": "Предложить",
   "Measured Ct/Cp(J) table: {n} rows. Used for climb and speed instead of the static-only estimate.": "Измеренная таблица Ct/Cp(J): {n} строк. Используется для набора высоты и скорости вместо одной статической оценки.",
   "No measured Ct/Cp(J) table: speed and climb use the static map with caps.": "Нет измеренной таблицы Ct/Cp(J): скорость и набор высоты считаются по статике с ограничениями.",
   "Hide table": "Скрыть таблицу",

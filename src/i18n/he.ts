@@ -677,8 +677,6 @@ export const HE: Record<string, string> = {
   "No throttle column found in {name}.": "לא נמצאה עמודת מצערת ב-{name}.",
   "Add {n} rows to the bench data": "הוספת {n} שורות לנתוני העמדה",
   "{name}: {n} samples. Hover at {a} throttle and {b} in the log; the model says {c} and {d}.": "{name}: {n} דגימות. ביומן ריחוף ב-{a} מצערת ו-{b}; המודל אומר {c} ו-{d}.",
-  "Opens a prefilled GitHub issue so the part can be added to the built-in library": "פותח issue ממולא מראש ב-GitHub כדי שהחלק יתווסף לספרייה המובנית",
-  "Submit": "הצעה",
   "Measured Ct/Cp(J) table: {n} rows. Used for climb and speed instead of the static-only estimate.": "טבלת Ct/Cp(J) מדודה: {n} שורות. משמשת לטיפוס ולמהירות במקום ההערכה הסטטית בלבד.",
   "No measured Ct/Cp(J) table: speed and climb use the static map with caps.": "אין טבלת Ct/Cp(J) מדודה: מהירות וטיפוס מחושבים מהמפה הסטטית עם מגבלות.",
   "Hide table": "הסתרת הטבלה",
