@@ -24,6 +24,7 @@ export const HE: Record<string, string> = {
 
   // Library notes
   'max current/power est.': 'זרם/הספק מרביים משוערים',
+  'max power est.': 'הספק מרבי משוער',
   'I₀ est.': 'I₀ משוער',
   'I₀ and max ratings est.': 'I₀ ונתונים מרביים משוערים',
   'Rm, I₀ and max ratings est.': 'Rm, I₀ ונתונים מרביים משוערים',
