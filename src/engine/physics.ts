@@ -29,14 +29,26 @@ export interface LayoutInfo {
   motors: number;
   /** Average thrust-coefficient factor. Coaxial lower rotors work in the upper rotor's wake. */
   thrustFactor: number;
+  arms: number;
+  coax: boolean;
+  /**
+   * Motors still usable for lift after one fails while the craft stays level: on a flat frame the
+   * opposite motor must throttle back to balance, on a coaxial frame the partner on the same arm
+   * takes over. 0 = cannot survive a motor failure.
+   */
+  motorOut: number;
+  /** Yaw comes from prop reaction torque (false for a tricopter, which tilts its tail motor). */
+  torqueYaw: boolean;
 }
 
 export const LAYOUTS: Record<Layout, LayoutInfo> = {
-  quadX: { label: 'Quad X', motors: 4, thrustFactor: 1 },
-  quadP: { label: 'Quad +', motors: 4, thrustFactor: 1 },
-  hexa: { label: 'Hexa (flat)', motors: 6, thrustFactor: 1 },
-  octo: { label: 'Octo (flat)', motors: 8, thrustFactor: 1 },
-  x8coax: { label: 'Octo coaxial (X8)', motors: 8, thrustFactor: 0.9 },
+  quadX: { label: 'Quad X', motors: 4, thrustFactor: 1, arms: 4, coax: false, motorOut: 0, torqueYaw: true },
+  quadP: { label: 'Quad +', motors: 4, thrustFactor: 1, arms: 4, coax: false, motorOut: 0, torqueYaw: true },
+  tri: { label: 'Tricopter', motors: 3, thrustFactor: 1, arms: 3, coax: false, motorOut: 0, torqueYaw: false },
+  y6: { label: 'Y6 coaxial', motors: 6, thrustFactor: 0.9, arms: 3, coax: true, motorOut: 5, torqueYaw: true },
+  hexa: { label: 'Hexa (flat)', motors: 6, thrustFactor: 1, arms: 6, coax: false, motorOut: 4, torqueYaw: true },
+  octo: { label: 'Octo (flat)', motors: 8, thrustFactor: 1, arms: 8, coax: false, motorOut: 6, torqueYaw: true },
+  x8coax: { label: 'Octo coaxial (X8)', motors: 8, thrustFactor: 0.9, arms: 4, coax: true, motorOut: 7, torqueYaw: true },
 };
 
 export interface ChemistryInfo {

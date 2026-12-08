@@ -74,6 +74,7 @@ export function ConfigPanel({ config: c, library, auw, onChange, onDefine }: Pro
         <div className="grid2">
           <NumberField label="Field elevation" quantity="altitude" value={c.env.elevation} onChange={(v) => up('env', { elevation: v ?? 0 })} step={50} min={-500} max={8000} />
           <NumberField label="Air temperature" quantity="temp" value={c.env.temperature} onChange={(v) => up('env', { temperature: v ?? 15 })} step={1} />
+          <NumberField label="Wind to hold against" quantity="speed" value={c.env.wind ?? 0} onChange={(v) => up('env', { wind: Math.max(0, v ?? 0) })} step={1} />
           <NumberField label="Air pressure QNH" unitLabel="hPa" value={c.env.qnh ?? null} auto={STANDARD_QNH} onChange={(v) => up('env', { qnh: v })} step={1} />
         </div>
       </Section>
@@ -110,6 +111,7 @@ export function ConfigPanel({ config: c, library, auw, onChange, onDefine }: Pro
           />
           <NumberField label="Frame + electronics" quantity="mass" value={c.frame.weight} onChange={(v) => up('frame', { weight: v ?? 0 })} step={10} />
           <NumberField label="Payload" quantity="mass" value={c.frame.payload} onChange={(v) => up('frame', { payload: v ?? 0 }, false)} step={10} slider min={0} max={Math.max(2000, Math.ceil(c.frame.payload / 500) * 500)} />
+          <NumberField label="Max tilt angle" unitLabel="°" value={c.frame.maxTilt ?? null} auto={90} onChange={(v) => up('frame', { maxTilt: v }, false)} step={5} />
           <NumberField label="Accessory current" unitLabel="A" value={c.frame.accessoryCurrent} onChange={(v) => up('frame', { accessoryCurrent: v ?? 0 }, false)} step={0.1} />
           <NumberField
             label="Frontal drag area Cd·A"

@@ -13,7 +13,7 @@ export interface Snapshot {
   results: Results;
 }
 
-type Tab = 'thrust' | 'power' | 'tvc' | 'motor' | 'eff' | 'battery' | 'thermal' | 'payload';
+type Tab = 'thrust' | 'power' | 'tvc' | 'motor' | 'eff' | 'battery' | 'speed' | 'thermal' | 'payload';
 const TABS: { key: Tab; label: string }[] = [
   { key: 'thrust', label: 'Thrust' },
   { key: 'power', label: 'Current & power' },
@@ -21,6 +21,7 @@ const TABS: { key: Tab; label: string }[] = [
   { key: 'motor', label: 'Motor characteristics' },
   { key: 'eff', label: 'Efficiency' },
   { key: 'battery', label: 'Battery discharge' },
+  { key: 'speed', label: 'Range vs speed' },
   { key: 'thermal', label: 'Motor thermal' },
   { key: 'payload', label: 'Payload envelope' },
 ];
@@ -53,6 +54,8 @@ export function Charts({ results: r, snapshots, bench = [] }: { results: Results
   const thrustLabel = system === 'metric' ? t('kg') : th.label;
   const tu = unit(system, 'temp');
   const mu = unit(system, 'mass');
+  const su = unit(system, 'speed');
+  const du = unit(system, 'distance');
 
   const thrustData = r.curves.map((p, i) => {
     const row: Record<string, number> = { throttle: p.throttlePct, current: +thrustDisp(p.totalThrust).toFixed(3) };
@@ -172,6 +175,24 @@ export function Charts({ results: r, snapshots, bench = [] }: { results: Results
               <Line yAxisId="p" type="monotone" dataKey="thr" name={t('Hover throttle')} stroke={C.b} strokeWidth={2} dot={false} />
               <Line yAxisId="w" type="monotone" dataKey="tw" name={t('Thrust / weight')} stroke={C.c} strokeWidth={1.5} strokeDasharray="5 3" dot={false} />
             </LineChart>
+          ) : tab === 'speed' ? (
+            <LineChart data={r.speedCurve.map((p) => ({ v: +su.toDisplay(p.speed).toFixed(1), d: +du.toDisplay(p.distance).toFixed(2), time: +p.time.toFixed(1), tilt: +p.tilt.toFixed(0) }))} margin={{ top: 10, right: 0, bottom: 18, left: 0 }}>
+              <CartesianGrid stroke="var(--grid)" />
+              <XAxis dataKey="v" type="number" domain={[0, 'dataMax']} {...axisProps} tickFormatter={(v: number) => tickText(v, ` ${su.label}`)} label={{ value: t('Airspeed'), position: 'insideBottom', offset: -10, fill: 'var(--muted)' }} />
+              <YAxis yAxisId="d" {...axisProps} domain={[0, 'auto']} tickFormatter={(v: number) => tickText(v, ` ${du.label}`)} width={60} />
+              <YAxis yAxisId="t" orientation="right" {...axisProps} domain={[0, 'auto']} tickFormatter={(v: number) => tickText(v, ` ${t('min')}`)} width={60} />
+              <YAxis yAxisId="a" hide domain={[0, 90]} />
+              <Tooltip
+                contentStyle={tooltipStyle}
+                formatter={(v: number, n) => (n === t('Range') ? `${v} ${du.label}` : n === t('Flight time') ? `${v} ${t('min')}` : `${v}°`)}
+                labelFormatter={(l) => `${l} ${su.label}`}
+              />
+              <Legend {...legendProps} />
+              <Line yAxisId="d" type="monotone" dataKey="d" name={t('Range')} stroke={C.a} strokeWidth={2.5} dot={false} />
+              <Line yAxisId="t" type="monotone" dataKey="time" name={t('Flight time')} stroke={C.b} strokeWidth={2} dot={false} />
+              <Line yAxisId="a" type="monotone" dataKey="tilt" name={t('Tilt')} stroke={C.c} strokeWidth={1.5} strokeDasharray="5 3" dot={false} />
+              {r.range && <ReferenceLine yAxisId="d" x={+su.toDisplay(r.range.speed).toFixed(1)} stroke="var(--warn)" strokeDasharray="4 4" label={{ value: t('Best range'), fill: 'var(--warn)', fontSize: 12, position: 'insideTopRight' }} />}
+            </LineChart>
           ) : tab === 'thermal' ? (
             <LineChart data={r.thermal.map((p) => ({ t: p.t, temp: +tu.toDisplay(p.temp).toFixed(1) }))} margin={{ top: 10, right: 16, bottom: 18, left: 0 }}>
               <CartesianGrid stroke="var(--grid)" />
@@ -203,6 +224,7 @@ export function Charts({ results: r, snapshots, bench = [] }: { results: Results
                 })}
           </p>
         )}
+        {tab === 'speed' && <p className="muted small">{r.speedCurve.length ? t('Level flight in still air on the usable capacity. Hover over the chart to read range, time and tilt at any speed.') : t('Craft cannot hover, so there is no speed curve.')}</p>}
         {tab === 'tvc' && <p className="muted small">{t('One motor as a wattmeter in front of its ESC reads it, so you can compare with published motor tests and your own bench.')}</p>}
         {tab === 'motor' && <p className="muted small">{t('Along this prop’s load line. RPM and steady temperature (if held indefinitely) are on hidden scales; hover over the chart to read them.')}</p>}
         {tab === 'payload' && r.payloadEnvelope.length === 0 && <p className="muted center">{t('Craft cannot hover, so there is no payload envelope.')}</p>}

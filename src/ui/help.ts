@@ -142,4 +142,10 @@ export const HELP: Record<string, string> = {
   "Air temperature during test": "Ambient temperature when you measured.",
   "Hover time, discharge model": "Hover time from a full pack with the voltage falling along the cell's discharge curve and the resistance rising when cold or nearly empty. Usually a few percent longer than the FRS figure, which assumes nominal voltage throughout.",
   "Thrust/weight at landing": "Thrust-to-weight left when the usable capacity is spent. Below about 1.5 the craft feels sluggish at the end of a flight.",
+  "Wind to hold against": "Steady wind the craft should hold position in. HoverLab works out the tilt, throttle, current and flight time needed to fly at that airspeed, and warns if it cannot.",
+  "Max tilt angle": "The flight controller's angle limit (ArduPilot ANGLE_MAX, Betaflight/INAV angle-mode limit). It caps top speed and the wind the craft can hold. Leave empty for no limit (acro flying).",
+  "Attitude margin": "Share of each motor's thrust left above hover for roll, pitch and gusts. Under 30 % the craft feels soft and struggles in wind; racers have 80 % or more.",
+  "Yaw authority": "Yaw acceleration available at hover from prop torque, with half the motors sped up and half slowed down at constant lift. Big slow props on heavy frames have the least; under about 150 °/s² yaw feels sluggish and can lose to a gust. A tricopter yaws by tilting its tail motor instead.",
+  "One motor out": "What happens if one motor fails. A flat hexa or octo must also slow the opposite motor to stay level, so it keeps N−2 motors' lift; a coaxial frame keeps N−1. Quads and tricopters cannot survive a motor failure.",
+  "Wind hold": "Holding position in the set wind: hover throttle, tilt into the wind and flight time on the usable capacity.",
 };

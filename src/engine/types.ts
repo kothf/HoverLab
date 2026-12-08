@@ -2,7 +2,7 @@
 // mass g, propeller size in, altitude m, temperature °C, current A, resistance mΩ.
 // Unit conversion for display lives in src/lib/units.ts.
 
-export type Layout = 'quadX' | 'quadP' | 'hexa' | 'octo' | 'x8coax';
+export type Layout = 'quadX' | 'quadP' | 'tri' | 'y6' | 'hexa' | 'octo' | 'x8coax';
 export type Chemistry = 'lipo' | 'lihv' | 'lifepo4' | 'liion';
 
 export interface EnvConfig {
@@ -10,6 +10,8 @@ export interface EnvConfig {
   temperature: number; // °C
   /** Sea-level pressure of the day (QNH) in hPa; null or absent = standard 1013.25 hPa. */
   qnh?: number | null;
+  /** Steady wind speed to hold position against, m/s. */
+  wind?: number;
 }
 
 export interface FrameConfig {
@@ -20,6 +22,8 @@ export interface FrameConfig {
   maxPropIn: number; // inches
   accessoryCurrent: number; // A drawn by FC, VTX, receiver, payload electronics
   dragArea: number | null; // frontal Cd·A in m², null = estimate from AUW
+  /** Flight controller's maximum tilt (angle limit) in degrees; null = no limit. */
+  maxTilt?: number | null;
 }
 
 export interface BatteryConfig {
@@ -176,6 +180,15 @@ export interface PayloadPoint {
   hoverThrottle: number;
 }
 
+export interface SpeedPoint {
+  speed: number; // m/s airspeed in level flight
+  distance: number; // km on the usable capacity
+  time: number; // min
+  current: number; // A
+  throttle: number;
+  tilt: number; // deg
+}
+
 export interface DischargePoint {
   t: number; // min
   soc: number; // 0..1
@@ -227,6 +240,13 @@ export interface Results {
   climbRate: number; // m/s
   maxSpeed: number; // m/s
   range: { speed: number; distance: number; time: number } | null; // m/s, km, min
+  speedCurve: SpeedPoint[];
+  /** Holding position against the set wind; null when no wind is set. */
+  windHold: { ok: boolean; throttle: number; tilt: number; current: number; time: number } | null;
+  /** Top speed is set by the flight controller's tilt limit rather than by power. */
+  tiltLimited: boolean;
+  motorOut: { survivable: boolean; throttle: number | null; usable: number };
+  control: { attitude: number; yawAccel: number | null }; // share; deg/s²
   maxPayload: number; // extra payload g at which hover throttle hits the limit
   practicalPayload: number; // extra payload g that keeps thrust/weight ≥ 2 and hover throttle ≤ 60 %
   payloadCost: number; // min of hover time lost per extra 100 g

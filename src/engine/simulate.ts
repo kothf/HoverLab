@@ -16,6 +16,7 @@ import {
   resistanceFactor,
   speedOfSound,
 } from './physics';
+import { wheelbaseMm } from './geometry';
 import {
   MAX_TEMP_WINDOW_S,
   flightMinutes,
@@ -27,6 +28,7 @@ import {
   type Drive,
 } from './solver';
 import type {
+  SpeedPoint,
   Calibration,
   DischargePoint,
   Config,
@@ -90,6 +92,8 @@ export function validateMsgs(c: Config): Msg[] {
   if (c.frame.dragArea != null) pos(c.frame.dragArea, 'Frontal drag area Cd·A');
   if (c.env.temperature < -60 || c.env.temperature > 60) e.push({ tpl: 'Air temperature must be −60…60 °C' });
   if (c.battery.chargeState != null && !['normal', 'full', 'low'].includes(c.battery.chargeState)) e.push({ tpl: 'Unknown charge state' });
+  if (c.env.wind != null && (c.env.wind < 0 || c.env.wind > 40)) e.push({ tpl: 'Wind must be 0–40 m/s' });
+  if (c.frame.maxTilt != null && (c.frame.maxTilt < 5 || c.frame.maxTilt > 89)) e.push({ tpl: 'Max tilt must be 5–89°' });
   if (c.env.qnh != null && (c.env.qnh < 850 || c.env.qnh > 1100)) e.push({ tpl: 'Air pressure QNH must be 850–1100 hPa' });
   if (c.battery.leadResistance != null) nonNeg(c.battery.leadResistance, 'Lead resistance');
   if (c.battery.supplyVoltage != null) pos(c.battery.supplyVoltage, 'Bench supply voltage');
@@ -235,7 +239,7 @@ function mixedCurrent(dr: Drive, hover: OperatingPoint, max: OperatingPoint): nu
 }
 
 /** Climb and forward-flight performance from momentum theory (see opInFlight). */
-function forwardFlight(dr: Drive, auwG: number, cdaFront: number, max: OperatingPoint) {
+function forwardFlight(dr: Drive, auwG: number, cdaFront: number, max: OperatingPoint, maxTiltDeg: number | null = null, wind = 0) {
   const W = (auwG / 1000) * G;
   const cdaTop = cdaFront * 2.5;
   // The static prop map overestimates thrust at high inflow; keep kinematic caps on pitch speed.
@@ -253,9 +257,10 @@ function forwardFlight(dr: Drive, auwG: number, cdaFront: number, max: Operating
       theta = Math.atan2(drag, W);
     }
     // Forward-tilted disk: the free stream crosses it at V·sinθ and runs along it at V·cosθ.
-    return opInFlight(dr, perMotorG(T), v * Math.sin(theta), v * Math.cos(theta));
+    return { ...opInFlight(dr, perMotorG(T), v * Math.sin(theta), v * Math.cos(theta)), tilt: theta };
   };
-  const ok = (op: OperatingPoint) => op.throttle <= 1;
+  const tiltLimit = maxTiltDeg != null && maxTiltDeg > 0 ? (maxTiltDeg * Math.PI) / 180 : Infinity;
+  const ok = (op: OperatingPoint & { tilt?: number }) => op.throttle <= 1 && (op.tilt ?? 0) <= tiltLimit + 1e-9;
 
   /** Largest speed in [0, cap] for which `feasible` holds, scanning up then bisecting. */
   const limit = (cap: number, feasible: (v: number) => boolean) => {
@@ -282,18 +287,57 @@ function forwardFlight(dr: Drive, auwG: number, cdaFront: number, max: Operating
   const maxSpeed = limit(0.85 * pitchSpeed, (v) => ok(cruise(v)));
 
   let range: Results['range'] = null;
+  const speedCurve: SpeedPoint[] = [];
   if (maxSpeed > 1) {
     const steps = 40;
-    for (let i = 1; i <= steps; i++) {
+    for (let i = 0; i <= steps; i++) {
       const v = (maxSpeed * i) / steps;
       const op = cruise(v);
       if (!ok(op)) break;
       const time = flightMinutes(dr, op.batteryCurrent);
       const distance = (v * time * 60) / 1000;
-      if (!range || distance > range.distance) range = { speed: v, distance, time };
+      speedCurve.push({ speed: v, distance, time, current: op.batteryCurrent, throttle: op.throttle, tilt: (op.tilt * 180) / Math.PI });
+      if (i > 0 && (!range || distance > range.distance)) range = { speed: v, distance, time };
     }
   }
-  return { climb, maxSpeed, range };
+  // Holding position in wind is flying at the wind speed through the air.
+  let windHold: Results['windHold'] = null;
+  if (wind > 0) {
+    const op = cruise(wind);
+    windHold = { ok: ok(op), throttle: op.throttle, tilt: (op.tilt * 180) / Math.PI, current: op.batteryCurrent, time: flightMinutes(dr, op.batteryCurrent) };
+  }
+  const tiltLimited = Number.isFinite(tiltLimit) && maxSpeed > 0 && Math.abs(cruise(maxSpeed).tilt - tiltLimit) < 0.02;
+  return { climb, maxSpeed, range, speedCurve, windHold, tiltLimited };
+}
+
+/** One motor fails: can the rest hold a level hover, and at what throttle? */
+function motorOutCheck(c: Config, dr: Drive, auw: number): Results['motorOut'] {
+  const usable = LAYOUTS[c.frame.layout].motorOut;
+  if (!usable) return { survivable: false, throttle: null, usable };
+  const op = opAtThrust(dr, auw / usable);
+  return { survivable: op.throttle <= 1, throttle: op.throttle, usable };
+}
+
+/**
+ * Control authority at hover. Attitude margin: share of each motor's thrust left above hover.
+ * Yaw: half the motors speed up and half slow down at constant total thrust; the difference in
+ * prop torque turns the craft. Yaw inertia is estimated with the motors and props at the arm tips
+ * and the rest of the mass as a disc of half the arm radius.
+ */
+function controlMargins(c: Config, dr: Drive, auw: number, hover: OperatingPoint | null, max: OperatingPoint): Results['control'] {
+  if (!hover) return { attitude: 0, yawAccel: null };
+  const attitude = 1 - hover.thrustPerMotor / max.thrustPerMotor;
+  if (!LAYOUTS[c.frame.layout].torqueYaw) return { attitude, yawAccel: null };
+  const dT = Math.min(max.thrustPerMotor - hover.thrustPerMotor, hover.thrustPerMotor * 0.9);
+  const up = opAtThrust(dr, hover.thrustPerMotor + dT);
+  const down = opAtThrust(dr, hover.thrustPerMotor - dT);
+  const torque = (dr.motors / 2) * (up.torque - down.torque);
+  const arm = wheelbaseMm(c.frame.maxPropIn, c.frame.layout) / 2000; // m
+  const w = weightBreakdown(c);
+  const tip = (w.motors + w.props) / 1000;
+  const rest = auw / 1000 - tip;
+  const inertia = tip * arm * arm + 0.5 * rest * (arm / 2) ** 2;
+  return { attitude, yawAccel: ((torque / inertia) * 180) / Math.PI };
 }
 
 function worst(...s: Severity[]): Severity {
@@ -378,6 +422,10 @@ function assess(c: Config, r: Omit<Results, 'warnings' | 'status'>): { warnings:
     add('sag', 'warn', 'Near the end of the pack, full throttle sags to {a} V/cell (min {b} V): expect low-voltage cut-outs.', { a: r.sagEnd.toFixed(2), b: cellMin });
   }
 
+  // Redundancy and wind
+  if (r.motorOut.usable > 0 && !r.motorOut.survivable) add('motor-out', 'warn', 'If one motor fails, the other motors cannot hold a level hover.');
+  if (r.windHold && !r.windHold.ok) add('wind', 'warn', 'Cannot hold position in {a} m/s wind: it needs more tilt or throttle than available.', { a: c.env.wind ?? 0 });
+
   // Geometry
   if (c.prop.diameter > c.frame.maxPropIn) add('prop-size', 'danger', 'Prop {a}" exceeds the frame limit of {b}".', { a: c.prop.diameter, b: c.frame.maxPropIn });
   if (max.tipMach > 0.8) add('tip-mach', 'danger', 'Prop tip speed Mach {a} — risk of blade failure and severe loss of efficiency.', { a: max.tipMach.toFixed(2) });
@@ -422,9 +470,9 @@ export function simulate(c: Config): SimulationOutcome {
   const hoverTime = hover ? flightMinutes(dr, hover.batteryCurrent) : 0;
   const mixedTime = hover ? flightMinutes(dr, mixedCurrent(dr, hover, max)) : 0;
   const cda = c.frame.dragArea ?? estimateDragArea(auw);
-  const discs = c.frame.layout === 'x8coax' ? dr.motors / 2 : dr.motors;
+  const discs = LAYOUTS[c.frame.layout].coax ? LAYOUTS[c.frame.layout].arms : dr.motors;
   const discArea = (discs * Math.PI * dr.d * dr.d) / 4;
-  const ff = forwardFlight(dr, auw, cda, max);
+  const ff = forwardFlight(dr, auw, cda, max, c.frame.maxTilt ?? null, c.env.wind ?? 0);
 
   const flight = dischargeFlight(c, dr, auw);
   const maxPayload = maxExtraPayload(dr, auw);
@@ -475,6 +523,11 @@ export function simulate(c: Config): SimulationOutcome {
     climbRate: ff.climb,
     maxSpeed: ff.maxSpeed,
     range: ff.range,
+    speedCurve: ff.speedCurve,
+    windHold: ff.windHold,
+    tiltLimited: ff.tiltLimited,
+    motorOut: motorOutCheck(c, dr, auw),
+    control: controlMargins(c, dr, auw, hover, max),
     maxPayload,
     practicalPayload,
     payloadCost,

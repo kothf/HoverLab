@@ -209,6 +209,21 @@ function MetricsTable({ config, r }: { config: Config; r: Results }) {
           <dt>{t('Prop Ct / Cp')}<HelpTip topic="Prop Ct / Cp" /></dt><dd>{fmtNum(r.propCt, 3)} / {fmtNum(r.propCp, 3)}{config.prop.ct == null ? ` ${t('(est.)')}` : ''}</dd>
         </dl>
         <dl>
+          <dt>{t('Attitude margin')}<HelpTip topic="Attitude margin" /></dt><dd>{pct(r.control.attitude)}</dd>
+          <dt>{t('Yaw authority')}<HelpTip topic="Yaw authority" /></dt><dd>{r.control.yawAccel != null ? `${fmtNum(r.control.yawAccel)} ${t('°/s²')}` : t('tail servo')}</dd>
+          <dt>{t('One motor out')}<HelpTip topic="One motor out" /></dt>
+          <dd>{r.motorOut.usable === 0 ? t('not survivable') : r.motorOut.survivable ? t('hovers at {v}', { v: pct(r.motorOut.throttle ?? 0) }) : t('cannot hover')}</dd>
+          {r.windHold && (
+            <>
+              <dt>{t('In {v} wind', { v: fmt(system, 'speed', config.env.wind ?? 0) })}<HelpTip topic="Wind hold" /></dt>
+              <dd>{r.windHold.ok ? t('{thr} throttle, {tilt}° tilt, {time} min', { thr: pct(r.windHold.throttle), tilt: fmtNum(r.windHold.tilt), time: fmtNum(r.windHold.time, 1) }) : t('cannot hold position')}</dd>
+            </>
+          )}
+          {r.tiltLimited && (
+            <>
+              <dt>{t('Top speed')}<HelpTip topic="Max tilt angle" /></dt><dd>{t('limited by the {a}° tilt limit', { a: config.frame.maxTilt ?? 0 })}</dd>
+            </>
+          )}
           <dt>{t('Frame size')}<HelpTip topic="Wheelbase" /></dt><dd>{frameClass(config.frame.maxPropIn, config.frame.layout)} · {Math.round(wheelbaseMm(config.frame.maxPropIn, config.frame.layout))} {t('mm')}</dd>
           <dt>{t('Frame + payload')}<HelpTip topic="Frame + payload" /></dt><dd>{fmt(system, 'mass', w.frame + w.payload)}</dd>
           <dt>{t('Motors + props')}<HelpTip topic="Motors + props" /></dt><dd>{fmt(system, 'mass', w.motors + w.props)}</dd>
