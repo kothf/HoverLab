@@ -47,7 +47,7 @@ export function ResultsPanel({ config, results: r, errors, snapshots, onSnapshot
     { label: 'Hover time', value: h ? `${fmtNum(r.hoverTime, 1)} ${t('min')}` : '—', sub: t('mixed {v} min', { v: fmtNum(r.mixedTime, 1) }), tone: h ? undefined : 'danger' },
     { label: 'Thrust / weight', value: `${fmtNum(r.thrustToWeight, 2)} : 1`, sub: t('max {v}', { v: fmtThrust(system, r.max.totalThrust) }), tone: r.thrustToWeight < 1.6 ? 'danger' : r.thrustToWeight < 2 ? 'warn' : 'good' },
     { label: 'All-up weight', value: fmt(system, 'mass', r.auw), sub: t('drive {a} / frame {b}', { a: pct(r.driveRatio), b: pct(1 - r.driveRatio) }) },
-    { label: 'Hover throttle', value: h ? pct(h.throttle) : t('cannot hover'), sub: h ? `${fmtNum(h.batteryCurrent, 1)} ${t('A')} · ${fmtNum(h.electricPower, 0)} ${t('W')}` : undefined, tone: !h || h.throttle > 0.75 ? 'danger' : h.throttle > 0.6 ? 'warn' : 'good' },
+    { label: 'Hover throttle', value: h ? pct(h.throttle) : t('cannot hover'), sub: h ? t('{a} of max thrust · {b} A', { a: pct(r.hoverThrustShare ?? 0), b: fmtNum(h.batteryCurrent, 1) }) : undefined, tone: !h || h.throttle > 0.75 ? 'danger' : h.throttle > 0.6 ? 'warn' : 'good' },
     { label: 'Specific thrust', value: h ? `${fmtNum(h.specificThrust, 2)} ${t('g/W')}` : '—', sub: h ? t('motor eff {v}', { v: pct(h.motorEfficiency) }) : undefined },
     { label: 'Peak power', value: `${fmtNum(r.max.electricPower, 0)} ${t('W')}`, sub: `${fmtNum(r.max.batteryCurrent, 1)} ${t('A')} · ${fmtNum(r.max.cRate, 1)}C` },
     { label: 'Max speed', value: h ? fmt(system, 'speed', r.maxSpeed) : '—', sub: h ? t('climb {v}', { v: fmt(system, 'climb', r.climbRate) }) : undefined },
@@ -73,6 +73,12 @@ export function ResultsPanel({ config, results: r, errors, snapshots, onSnapshot
         ))}
       </div>
       </div>
+
+      {r.calibrated && (
+        <div className="card calibrated-note" role="note">
+          {t('Results use your bench calibration. Switch it off in “Bench test calibration” to see the uncalibrated model.')}
+        </div>
+      )}
 
       <div className="card status">
         {r.status.map((s) => (
@@ -124,7 +130,7 @@ export function ResultsPanel({ config, results: r, errors, snapshots, onSnapshot
         ))}
       </div>
 
-      <Charts results={r} snapshots={snapshots} />
+      <Charts results={r} snapshots={snapshots} bench={config.bench?.rows} />
 
       <MetricsTable config={config} r={r} />
       </div>
@@ -143,9 +149,11 @@ function MetricsTable({ config, r }: { config: Config; r: Results }) {
   const rows: { label: string; get: (o: OperatingPoint) => string }[] = [
     { label: 'Throttle', get: (o) => pct(o.throttle) },
     { label: 'RPM', get: (o) => fmtNum(o.rpm) },
+    { label: 'eRPM', get: (o) => fmtNum((o.rpm * (config.motor.poles ?? 14)) / 2) },
     { label: 'Thrust per motor', get: (o) => fmt(system, 'thrust', o.thrustPerMotor) },
     { label: 'Current per motor', get: (o) => `${fmtNum(o.motorCurrent, 1)} ${t('A')}` },
     { label: 'Battery current', get: (o) => `${fmtNum(o.batteryCurrent, 1)} ${t('A')}` },
+    { label: 'Wattmeter per motor', get: (o) => `${fmtNum(o.supplyPerMotor, 1)} ${t('A')} · ${fmtNum(o.supplyPerMotor * o.batteryVoltage, 0)} ${t('W')}` },
     { label: 'Battery voltage', get: (o) => `${fmtNum(o.batteryVoltage, 2)} ${t('V')}` },
     { label: 'Electric power', get: (o) => `${fmtNum(o.electricPower, 0)} ${t('W')}` },
     { label: 'Shaft power per motor', get: (o) => `${fmtNum(o.mechPowerPerMotor, 0)} ${t('W')}` },
@@ -189,6 +197,8 @@ function MetricsTable({ config, r }: { config: Config; r: Results }) {
           <dt>{t('Hover time per {m}', { m: fmt(system, 'mass', 100) })}<HelpTip topic="Hover time per 100 g" /></dt><dd>−{fmtNum(r.payloadCost * 60)} {t('s')}</dd>
           <dt>{t('Sag at end of pack')}<HelpTip topic="Sag at end of pack" /></dt><dd>{fmtNum(r.sagEnd, 2)} {t('V/cell')}</dd>
           <dt>{t('Air density')}<HelpTip topic="Air density" /></dt><dd>{fmtNum(r.airDensity, 3)} {t('kg/m³')}</dd>
+          <dt>{t('Disc area')}<HelpTip topic="Disc area" /></dt><dd>{fmtNum(r.discArea * 100, 1)} {t('dm²')}</dd>
+          <dt>{t('Disc loading')}<HelpTip topic="Disc loading" /></dt><dd>{fmtNum(r.discLoading, 1)} {t('g/dm²')}</dd>
         </dl>
         <dl>
           <dt>{t('Pack')}<HelpTip topic="Pack" /></dt><dd>{t('{a} V nom · {b} V full', { a: fmtNum(r.battery.nominalVoltage, 1), b: fmtNum(r.battery.fullVoltage, 1) })}</dd>

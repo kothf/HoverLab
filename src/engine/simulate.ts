@@ -9,6 +9,7 @@ import {
   estimatePropCp,
   estimatePropCt,
   estimatePropWeight,
+  motorThermalResistance,
   speedOfSound,
 } from './physics';
 import {
@@ -22,6 +23,7 @@ import {
   type Drive,
 } from './solver';
 import type {
+  Calibration,
   Config,
   Msg,
   CurvePoint,
@@ -82,6 +84,10 @@ export function validateMsgs(c: Config): Msg[] {
   nonNeg(c.frame.accessoryCurrent, 'Accessory current');
   if (c.frame.dragArea != null) pos(c.frame.dragArea, 'Frontal drag area Cd·A');
   if (c.env.temperature < -60 || c.env.temperature > 60) e.push({ tpl: 'Air temperature must be −60…60 °C' });
+  if (c.env.qnh != null && (c.env.qnh < 850 || c.env.qnh > 1100)) e.push({ tpl: 'Air pressure QNH must be 850–1100 hPa' });
+  if (c.battery.leadResistance != null) nonNeg(c.battery.leadResistance, 'Lead resistance');
+  if (c.battery.supplyVoltage != null) pos(c.battery.supplyVoltage, 'Bench supply voltage');
+  if (c.motor.poles != null && (!Number.isInteger(c.motor.poles) || c.motor.poles < 2 || c.motor.poles % 2 !== 0)) e.push({ tpl: 'Magnet poles must be an even number ≥ 2' });
   if (c.env.elevation < -500 || c.env.elevation > 8000) e.push({ tpl: 'Elevation must be −500…8000 m' });
   return e;
 }
@@ -107,31 +113,39 @@ export function weightBreakdown(c: Config, extraPayload = 0): WeightBreakdown {
   };
 }
 
-export function buildDrive(c: Config): Drive {
+/** Calibration factors in use: the bench fit when it is switched on, else none. */
+export function activeCalibration(c: Config): Calibration | null {
+  return c.bench?.apply && c.bench.fit ? c.bench.fit : null;
+}
+
+export function buildDrive(c: Config, cal: Calibration | null = activeCalibration(c)): Drive {
   const layout = LAYOUTS[c.frame.layout];
   const chem = CHEMISTRIES[c.battery.chemistry];
   const ct = c.prop.ct ?? estimatePropCt(c.prop.diameter, c.prop.pitch, c.prop.blades);
   const cp = c.prop.cp ?? estimatePropCp(c.prop.diameter, c.prop.pitch, c.prop.blades);
+  const lead = (c.battery.leadResistance ?? 0) / 1000;
+  const psu = c.battery.supplyVoltage != null && c.battery.supplyVoltage > 0 ? c.battery.supplyVoltage : null;
   return {
     motors: layout.motors,
-    rho: airDensity(c.env.elevation, c.env.temperature),
+    rho: airDensity(c.env.elevation, c.env.temperature, c.env.qnh),
     d: c.prop.diameter * IN_TO_M,
     pitch: c.prop.pitch * IN_TO_M,
-    ct: ct * layout.thrustFactor,
-    cp,
-    kv: c.motor.kv,
+    ct: ct * layout.thrustFactor * (cal?.ct ?? 1),
+    cp: cp * (cal?.cp ?? 1),
+    kv: c.motor.kv * (cal?.kv ?? 1),
     i0: c.motor.i0,
     v0: c.motor.v0,
     rm: c.motor.rm / 1000,
     resc: c.esc.resistance / 1000,
-    voc: c.battery.s * chem.nominal,
-    rbat: (c.battery.s * c.battery.resistance) / 1000 / c.battery.p,
+    voc: psu ?? c.battery.s * chem.nominal,
+    rbat: (psu ? 0 : (c.battery.s * c.battery.resistance) / 1000 / c.battery.p) + lead,
     iacc: c.frame.accessoryCurrent,
     capacityAh: (c.battery.capacity * c.battery.p) / 1000,
     usable: c.battery.maxDischarge,
     motorWeight: c.motor.weight,
     ambient: c.env.temperature,
     speedOfSound: speedOfSound(c.env.temperature),
+    throttleMax: cal?.throttleMax ?? 1,
   };
 }
 
@@ -341,12 +355,12 @@ export function simulate(c: Config): SimulationOutcome {
   const curves: CurvePoint[] = [];
   for (let i = 1; i <= 20; i++) {
     const op = opAtThrottle(dr, i / 20);
-    curves.push({ ...op, throttlePct: i * 5 });
+    curves.push({ ...op, throttlePct: i * 5, steadyTemp: dr.ambient + op.motorLoss * motorThermalResistance(dr.motorWeight) });
   }
   let optimum = curves[0];
   for (let i = 1; i <= 40; i++) {
     const op = opAtThrottle(dr, i / 40);
-    if (op.motorEfficiency > optimum.motorEfficiency) optimum = { ...op, throttlePct: (i / 40) * 100 };
+    if (op.motorEfficiency > optimum.motorEfficiency) optimum = { ...op, throttlePct: (i / 40) * 100, steadyTemp: 0 };
   }
 
   const thermal = thermalModel(dr, hover ? hover.motorLoss : max.motorLoss, max.motorLoss);
@@ -355,6 +369,8 @@ export function simulate(c: Config): SimulationOutcome {
   const hoverTime = hover ? flightMinutes(dr, hover.batteryCurrent) : 0;
   const mixedTime = hover ? flightMinutes(dr, mixedCurrent(dr, hover, max)) : 0;
   const cda = c.frame.dragArea ?? estimateDragArea(auw);
+  const discs = c.frame.layout === 'x8coax' ? dr.motors / 2 : dr.motors;
+  const discArea = (discs * Math.PI * dr.d * dr.d) / 4;
   const ff = forwardFlight(dr, auw, cda, max);
 
   const maxPayload = maxExtraPayload(dr, auw);
@@ -381,6 +397,10 @@ export function simulate(c: Config): SimulationOutcome {
     driveRatio: (weights.motors + weights.props + weights.escs + weights.battery) / auw,
     propCt: dr.ct,
     propCp: dr.cp,
+    discArea,
+    discLoading: auw / (discArea * 100),
+    hoverThrustShare: hover ? auw / max.totalThrust : null,
+    calibrated: activeCalibration(c) != null,
     battery: {
       nominalVoltage: dr.voc,
       fullVoltage: c.battery.s * chem.full,

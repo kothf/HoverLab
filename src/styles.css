@@ -439,3 +439,13 @@ th .help, dt .help { margin-inline-start: 5px; }
 .results > .error-card { position: sticky; top: 70px; z-index: 5; box-shadow: 0 8px 24px rgb(0 0 0 / 0.35); }
 @media (max-width: 999px) { .results > .error-card { position: static; } }
 .picker input::-webkit-search-cancel-button { display: none; }
+
+/* Bench calibration */
+.bench-table td { padding: 2px 4px; }
+.bench-table th { font-size: 11px; }
+.bench-table .cell-input { width: 100%; min-width: 44px; padding: 4px 6px; font-size: 13px; }
+.bench-table span.good { color: var(--good); }
+.bench-table span.warn { color: var(--warn); }
+.bench-table span.danger { color: var(--danger); }
+label.check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.calibrated-note { border-color: color-mix(in srgb, var(--accent) 45%, transparent); font-size: 13px; padding: 8px 12px; }

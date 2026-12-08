@@ -8,6 +8,8 @@ export type Chemistry = 'lipo' | 'lihv' | 'lifepo4' | 'liion';
 export interface EnvConfig {
   elevation: number; // m ASL
   temperature: number; // °C
+  /** Sea-level pressure of the day (QNH) in hPa; null or absent = standard 1013.25 hPa. */
+  qnh?: number | null;
 }
 
 export interface FrameConfig {
@@ -32,6 +34,10 @@ export interface BatteryConfig {
   weight: number | null; // whole pack g, null = derive from cellWeight or energy density
   cellWeight?: number | null; // g per cell when built from loose cells (adds 8 % for wiring/wrap)
   maxDischarge: number; // usable fraction, 0..1 (FRS uses 0.8)
+  /** Resistance of leads, connectors and wattmeter between the pack and the ESCs, mΩ total. */
+  leadResistance?: number;
+  /** Bench power supply voltage. When set, it replaces the pack as a fixed-voltage source. */
+  supplyVoltage?: number | null;
 }
 
 export interface EscConfig {
@@ -51,6 +57,8 @@ export interface MotorConfig {
   maxPower: number; // W (15 s rating)
   maxCurrent: number; // A (15 s rating)
   weight: number; // g
+  /** Magnet pole count (e.g. 14 for 12N14P); converts ESC telemetry eRPM to mechanical RPM. */
+  poles?: number | null;
 }
 
 export interface PropConfig {
@@ -63,6 +71,31 @@ export interface PropConfig {
   weight: number | null; // g, null = estimate
 }
 
+/** One measured bench point for a single motor and prop. */
+export interface BenchRow {
+  throttle: number; // % command
+  thrust: number | null; // g
+  current: number | null; // A from the supply (wattmeter)
+  voltage: number | null; // V at the supply under load
+  rpm: number | null; // mechanical RPM
+}
+
+/** Correction factors fitted to bench data (all 1 = uncalibrated). */
+export interface Calibration {
+  ct: number;
+  cp: number;
+  kv: number;
+  /** Share of the supply voltage the ESC can apply at full command. */
+  throttleMax: number;
+}
+
+export interface BenchData {
+  rows: BenchRow[];
+  /** Fitted factors; applied to the simulation while `apply` is true. */
+  fit: Calibration | null;
+  apply: boolean;
+}
+
 export interface Config {
   name: string;
   env: EnvConfig;
@@ -71,6 +104,7 @@ export interface Config {
   esc: EscConfig;
   motor: MotorConfig;
   prop: PropConfig;
+  bench?: BenchData;
 }
 
 export interface OperatingPoint {
@@ -91,6 +125,8 @@ export interface OperatingPoint {
   specificThrust: number; // g/W (drive power only)
   cRate: number;
   tipMach: number;
+  /** Supply current of one motor and its ESC, as a wattmeter in front of a single ESC reads it. */
+  supplyPerMotor: number; // A
 }
 
 export type Severity = 'ok' | 'warn' | 'danger';
@@ -117,6 +153,8 @@ export interface StatusIndicator {
 
 export interface CurvePoint extends OperatingPoint {
   throttlePct: number;
+  /** Steady motor temperature if run at this point indefinitely, °C. */
+  steadyTemp: number;
 }
 
 export interface ThermalPoint {
@@ -147,6 +185,11 @@ export interface Results {
   driveRatio: number; // drive mass / AUW
   propCt: number;
   propCp: number;
+  discArea: number; // m², footprint of all rotor discs
+  discLoading: number; // g/dm²
+  /** Hover thrust as a share of full-throttle thrust (what a thrust-linearized FC reports). */
+  hoverThrustShare: number | null;
+  calibrated: boolean;
   battery: {
     nominalVoltage: number;
     fullVoltage: number;

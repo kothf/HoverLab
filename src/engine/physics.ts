@@ -7,14 +7,17 @@ const P0 = 101325;
 const T0 = 288.15;
 const SPEED_OF_SOUND_0 = 340.3;
 
+export const STANDARD_QNH = 1013.25;
+
 /** ISA barometric pressure in Pa at a given geometric altitude. */
 export function pressureAt(elevation: number): number {
   return P0 * Math.pow(1 - 2.25577e-5 * elevation, 5.25588);
 }
 
 /** FRS 3.2: ρ = ρ0 · (P_alt / P0) · (T0 / T_amb). */
-export function airDensity(elevation: number, temperatureC: number): number {
-  return RHO0 * (pressureAt(elevation) / P0) * (T0 / (temperatureC + 273.15));
+export function airDensity(elevation: number, temperatureC: number, qnhHpa?: number | null): number {
+  const qnh = qnhHpa && qnhHpa > 0 ? (qnhHpa * 100) / P0 : 1;
+  return RHO0 * qnh * (pressureAt(elevation) / P0) * (T0 / (temperatureC + 273.15));
 }
 
 export function speedOfSound(temperatureC: number): number {

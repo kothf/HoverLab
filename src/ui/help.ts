@@ -126,4 +126,13 @@ export const HELP: Record<string, string> = {
   Energy: 'Pack energy and usable capacity.',
   'Pack resistance': 'Total internal resistance of the pack: S × cell resistance ÷ P.',
   'Prop Ct / Cp': 'Thrust and power coefficients used (estimated from geometry unless entered).',
+  "Air pressure QNH": "Sea-level air pressure of the day as reported by weather services and airfields (QNH). Leave empty for the standard 1013 hPa. A low-pressure day (990 hPa) gives about 2 % less air density and thrust.",
+  "Lead resistance": "Resistance of everything between the pack and the ESCs: main leads, connectors, power board, a wattmeter. Usually 1–3 mΩ on a quad, but 10–30 mΩ on a bench with long thin wires. Adds to the voltage sag.",
+  "Bench supply voltage": "For bench tests powered by a lab power supply: its voltage. When set, the supply replaces the battery as a fixed voltage source. Leave empty when flying on the battery.",
+  "Magnet poles": "Number of magnet poles of the motor (12N14P has 14). Converts ESC telemetry eRPM to real RPM: RPM = eRPM ÷ (poles / 2). Most 22xx–28xx motors have 14 poles; empty means 14.",
+  "Model error": "How far the prediction is from your measurement: thrust / current / RPM, in percent. Green within 8 %, amber within 15 %.",
+  "Wattmeter per motor": "Current and power that a wattmeter between the supply and one ESC would read. Compare this with single-motor bench tests and manufacturer test tables.",
+  "eRPM": "Electrical RPM as ESC telemetry reports it: RPM × poles / 2. Some ESCs struggle above about 200,000–300,000 eRPM.",
+  "Disc area": "Total area swept by the propellers (coaxial pairs count once).",
+  "Disc loading": "All-up weight per propeller disc area. Lower is more efficient: under 30 g/dm² is very efficient, 5\" racers run 60–100 g/dm².",
 };

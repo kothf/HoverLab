@@ -2,6 +2,7 @@ import type { BatteryItem, ComponentKind, EscItem, FrameItem, Library, MotorItem
 import {
   CHEMISTRIES,
   LAYOUTS,
+  STANDARD_QNH,
   airDensity,
   defaultCellResistance,
   estimateBatteryWeight,
@@ -16,6 +17,7 @@ import type { Chemistry, Config, Layout } from '../engine/types';
 import { frameClass, maxPropForWheelbase, wheelbaseMm } from '../lib/frame';
 import { fmt } from '../lib/units';
 import { applyPart, type AnyPart } from './applyPart';
+import { BenchPanel } from './BenchPanel';
 import { ComponentPicker } from './ComponentPicker';
 import { useUnits } from './context';
 import { NumberField, Section, SelectField } from './fields';
@@ -60,7 +62,7 @@ export function ConfigPanel({ config: c, library, auw, onChange, onDefine }: Pro
   const pick = (kind: ComponentKind) => (part: AnyPart) => onChange(applyPart(c, kind, part));
   const define = (kind: ComponentKind) => (query: string) => onDefine(kind, query);
 
-  const rho = airDensity(c.env.elevation, c.env.temperature);
+  const rho = airDensity(c.env.elevation, c.env.temperature, c.env.qnh);
   const b = c.battery;
   const chem = CHEMISTRIES[b.chemistry];
   const batAuto = b.cellWeight ? b.cellWeight * b.s * b.p * 1.08 : estimateBatteryWeight(b.chemistry, b.s, b.p, b.capacity);
@@ -71,6 +73,7 @@ export function ConfigPanel({ config: c, library, auw, onChange, onDefine }: Pro
         <div className="grid2">
           <NumberField label="Field elevation" quantity="altitude" value={c.env.elevation} onChange={(v) => up('env', { elevation: v ?? 0 })} step={50} min={-500} max={8000} />
           <NumberField label="Air temperature" quantity="temp" value={c.env.temperature} onChange={(v) => up('env', { temperature: v ?? 15 })} step={1} />
+          <NumberField label="Air pressure QNH" unitLabel="hPa" value={c.env.qnh ?? null} auto={STANDARD_QNH} onChange={(v) => up('env', { qnh: v })} step={1} />
         </div>
       </Section>
 
@@ -146,6 +149,8 @@ export function ConfigPanel({ config: c, library, auw, onChange, onDefine }: Pro
           <NumberField label="Burst C" unitLabel="C" value={b.cBurst} onChange={(v) => up('battery', { cBurst: v ?? 1 })} step={5} />
           <NumberField label="Pack weight" quantity="mass" value={b.weight} auto={batAuto} onChange={(v) => up('battery', { weight: v })} step={10} />
           <NumberField label="Usable capacity" unitLabel="%" value={b.maxDischarge * 100} onChange={(v) => up('battery', { maxDischarge: (v ?? 80) / 100 })} step={5} min={10} max={100} />
+          <NumberField label="Lead resistance" unitLabel="mΩ" value={b.leadResistance ?? null} auto={0} onChange={(v) => up('battery', { leadResistance: v ?? 0 }, false)} step={0.5} />
+          <NumberField label="Bench supply voltage" unitLabel="V" value={b.supplyVoltage ?? null} auto={b.s * chem.nominal} onChange={(v) => up('battery', { supplyVoltage: v }, false)} step={0.1} />
         </div>
         {kvHint && suggestedKv !== null && suggestedKv !== c.motor.kv && (
           <div className="kv-hint" role="status">
@@ -202,6 +207,7 @@ export function ConfigPanel({ config: c, library, auw, onChange, onDefine }: Pro
           <NumberField label="Max current (15 s)" unitLabel="A" value={c.motor.maxCurrent} onChange={(v) => up('motor', { maxCurrent: v ?? 1 })} step={1} />
           <NumberField label="Max power (15 s)" unitLabel="W" value={c.motor.maxPower} onChange={(v) => up('motor', { maxPower: v ?? 1 })} step={10} />
           <NumberField label="Motor weight" quantity="mass" value={c.motor.weight} onChange={(v) => up('motor', { weight: v ?? 1 })} step={1} />
+          <NumberField label="Magnet poles" value={c.motor.poles ?? null} auto={14} integer onChange={(v) => up('motor', { poles: v }, false)} step={2} min={2} max={60} />
         </div>
       </Section>
 
@@ -225,6 +231,8 @@ export function ConfigPanel({ config: c, library, auw, onChange, onDefine }: Pro
           <NumberField label="Power const. Cp" value={c.prop.cp} auto={estimatePropCp(c.prop.diameter, c.prop.pitch, c.prop.blades)} onChange={(v) => up('prop', { cp: v })} step={0.005} />
         </div>
       </Section>
+
+      <BenchPanel config={c} onChange={onChange} />
     </div>
   );
 }

@@ -49,6 +49,12 @@ The result was a power curve that stayed almost flat with speed, so the "best ra
 
 Hover time, hover throttle, max thrust and currents are unchanged.
 
+## Bench calibration
+
+`src/engine/calibrate.ts` fits four factors to single-motor bench rows: Ct and Cp scale, an effective Kv scale, and `throttleMax`, the share of the supply voltage the ESC applies at full command. It minimises the squared log errors of thrust, supply current and RPM (σ = 5 %) plus a Gaussian prior on each log-factor (σ 0.15 for Ct and Cp, 0.1 for Kv, 0.3 for throttleMax, which may not exceed 1). With few rows the prior keeps the other factors near 1, so the factor that best explains the data moves.
+
+The reported case: Emax MT2213 935KV, 1045 prop, 3S, full throttle measured 640 g at 9.5 A while the model gave about 1,170 g at 22 A. The uncalibrated model gives 640 g at about 9.0 A, so the prop and motor curve was right and only the full-throttle end point was off. The fit returns throttleMax ≈ 0.75 with Ct, Cp and Kv within 3 % of 1, pointing at supply sag or an uncalibrated ESC throttle range. `calibrate.test.ts` pins this.
+
 ## Open items (not changed, worth measuring)
 
 - **Motor thermal model.** R_th = 15/m^0.6 °C/W and c = 700 J/(kg·K) are not from a source. A materials-weighted heat capacity (steel stator ~460, copper 385, aluminium bell ~900, NdFeB ~440 J/(kg·K)) gives about 550, and forced-convection cooling should grow with prop-wash speed (Nu ∝ Re^0.6–0.8), which the model ignores. Until then, treat the full-throttle temperature as a rough indicator. A bench run with a thermocouple would let us calibrate both constants.
