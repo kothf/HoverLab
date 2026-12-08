@@ -25,6 +25,10 @@ export interface Drive {
   motorWeight: number; // g
   ambient: number; // °C
   speedOfSound: number;
+  /** Share of the supply voltage the ESC applies at full command (1 = ideal; from bench calibration). */
+  throttleMax?: number;
+  /** Factor on the motor's thermal resistance (cooling quality and thermal calibration). */
+  rthFactor?: number;
 }
 
 const TWO_PI = 2 * Math.PI;
@@ -70,6 +74,7 @@ export function opAtRpm(dr: Drive, rpm: number, shaftPower?: number): OperatingP
   }
 
   const tau = Number.isFinite(throttle) ? throttle : 1;
+  const span = dr.throttleMax ?? 1;
   const escIn = tau + ESC_SWITCHING_LOSS; // ESC input current per amp of motor current
   const batteryCurrent = dr.motors * escIn * current + dr.iacc;
   const batteryVoltage = dr.voc - batteryCurrent * dr.rbat;
@@ -79,7 +84,7 @@ export function opAtRpm(dr: Drive, rpm: number, shaftPower?: number): OperatingP
   const tipSpeed = Math.PI * dr.d * n;
 
   return {
-    throttle,
+    throttle: throttle / span,
     rpm,
     thrustPerMotor: thrustG,
     totalThrust: thrustG * dr.motors,
@@ -96,6 +101,7 @@ export function opAtRpm(dr: Drive, rpm: number, shaftPower?: number): OperatingP
     specificThrust: drivePower > 0 ? (thrustG * dr.motors) / drivePower : 0,
     cRate: batteryCurrent / dr.capacityAh,
     tipMach: tipSpeed / dr.speedOfSound,
+    supplyPerMotor: escIn * current,
   };
 }
 
@@ -176,7 +182,7 @@ export function flightMinutes(dr: Drive, batteryCurrent: number): number {
 export const MAX_TEMP_WINDOW_S = 15;
 
 export function thermalModel(dr: Drive, hoverLoss: number, maxLoss: number) {
-  const rth = motorThermalResistance(dr.motorWeight);
+  const rth = motorThermalResistance(dr.motorWeight) * (dr.rthFactor ?? 1);
   const tau = rth * motorHeatCapacity(dr.motorWeight);
   const hover = dr.ambient + hoverLoss * rth;
   const ss = dr.ambient + maxLoss * rth;

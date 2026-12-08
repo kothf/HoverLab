@@ -19,8 +19,7 @@ const tone = (s: Severity | undefined) => (s === 'danger' ? 'var(--danger)' : s 
 
 /** Physical footprint estimates (mm) for drawing; rough but consistent between builds. */
 export function sketchGeometry(c: Config) {
-  const coax = c.frame.layout === 'x8coax';
-  const arms = coax ? 4 : LAYOUTS[c.frame.layout].motors;
+  const { coax, arms } = LAYOUTS[c.frame.layout];
   const frameR = (c.frame.maxPropIn * IN) / 2;
   // Arm length where two neighbouring props of the frame's maximum size just clear each other.
   const arm = wheelbaseMm(c.frame.maxPropIn, c.frame.layout) / 2;

@@ -290,6 +290,7 @@ export default function App() {
               snapshots={snapshots}
               onSnapshot={snapshot}
               onRemoveSnapshot={(id) => setSnapshots(snapshots.filter((s) => s.id !== id))}
+              onChange={setConfig}
             />
           </section>
         </main>

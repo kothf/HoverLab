@@ -65,7 +65,7 @@ export function NumberField({ label, value, onChange, quantity, unitLabel, step,
           type="text"
           inputMode="decimal"
           value={text}
-          placeholder={auto !== undefined ? t('auto ≈ {v}', { v: fmtNum(toDisp(auto), u ? u.digits : 2) }) : undefined}
+          placeholder={auto !== undefined ? t('auto ≈ {v}', { v: fmtNum(toDisp(auto), u ? u.digits : integer ? 0 : 2) }) : undefined}
           onFocus={() => setFocused(true)}
           onBlur={() => {
             setFocused(false);

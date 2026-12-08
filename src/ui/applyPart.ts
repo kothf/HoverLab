@@ -28,7 +28,7 @@ export function applyPart(c: Config, kind: ComponentKind, part: AnyPart): Config
     }
     case 'motor': {
       const m = part as MotorItem;
-      return { ...c, motor: { name, kv: m.kv, i0: m.i0, v0: m.v0 || 10, rm: m.rm, maxPower: m.maxPower, maxCurrent: m.maxCurrent, weight: m.weight } };
+      return { ...c, motor: { name, kv: m.kv, i0: m.i0, v0: m.v0 || 10, rm: m.rm, maxPower: m.maxPower, maxCurrent: m.maxCurrent, weight: m.weight, poles: m.poles ?? null } };
     }
     case 'prop': {
       const p = part as PropItem;

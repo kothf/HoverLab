@@ -13,7 +13,7 @@ import {
   speedOfSound,
 } from './physics';
 import { MAX_TEMP_WINDOW_S, flightMinutes, maxPoint, opAtThrust, thermalModel, type Drive } from './solver';
-import { simulate } from './simulate';
+import { buildDrive, simulate } from './simulate';
 import type { Chemistry, Config, Layout, MotorConfig } from './types';
 
 export type OptimizerMode = 'endurance' | 'payload' | 'range';
@@ -324,4 +324,49 @@ export function rewoundMotor(m: MotorConfig, kv: number): MotorConfig {
   const ratio = kv / m.kv;
   const base = (m.name ?? 'Motor').replace(/ rewound \d+KV$/, '');
   return { ...m, name: `${base} rewound ${kv}KV`, kv, rm: +(m.rm / ratio ** 2).toFixed(1), i0: +(m.i0 * ratio).toFixed(2), maxCurrent: Math.round(m.maxCurrent * ratio) };
+}
+
+/**
+ * Prop-Kv hint: the Kv range for the chosen prop, pack and all-up weight that puts hover between
+ * 40 and 55 % throttle while full throttle stays within the motor's power rating. Motors of the
+ * same size wound for other Kv values are assumed (rewoundMotor).
+ */
+export function kvRange(c: Config, auw: number): { low: number; high: number; powerLimited: boolean } | null {
+  const hoverThrottle = (kv: number) => {
+    const dr = buildDrive({ ...c, motor: rewoundMotor(c.motor, kv) });
+    return opAtThrust(dr, auw / dr.motors).throttle;
+  };
+  const maxPower = (kv: number) => {
+    const op = maxPoint(buildDrive({ ...c, motor: rewoundMotor(c.motor, kv) }));
+    return op.motorVoltage * op.motorCurrent;
+  };
+  // Hover throttle falls as Kv rises; find the Kv where it equals the target.
+  const solve = (target: number) => {
+    let lo = Math.log(20);
+    let hi = Math.log(60000);
+    if (!(hoverThrottle(Math.exp(hi)) <= target)) return null;
+    for (let i = 0; i < 40; i++) {
+      const mid = (lo + hi) / 2;
+      if (hoverThrottle(Math.exp(mid)) > target) lo = mid;
+      else hi = mid;
+    }
+    return Math.exp(hi);
+  };
+  const low = solve(0.55);
+  let high = solve(0.4);
+  if (low == null || high == null) return null;
+  let powerLimited = false;
+  if (maxPower(high) > c.motor.maxPower) {
+    let lo = Math.log(low);
+    let hi = Math.log(high);
+    if (maxPower(low) > c.motor.maxPower) return { low: Math.round(low), high: Math.round(low), powerLimited: true };
+    for (let i = 0; i < 40; i++) {
+      const mid = (lo + hi) / 2;
+      if (maxPower(Math.exp(mid)) > c.motor.maxPower) hi = mid;
+      else lo = mid;
+    }
+    high = Math.exp(lo);
+    powerLimited = true;
+  }
+  return { low: Math.round(low / 10) * 10, high: Math.round(high / 10) * 10, powerLimited };
 }
