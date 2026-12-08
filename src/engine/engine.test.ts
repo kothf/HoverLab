@@ -357,3 +357,16 @@ describe('utilities', () => {
     expect(fuzzyFilter(items, '2207', (i) => i.name)).toHaveLength(2);
   });
 });
+
+describe('input checks', () => {
+  it('rejects a negative drag area, burst ratings and motor limits instead of computing nonsense', () => {
+    const c = structuredClone(PRESETS[0]);
+    c.frame.dragArea = -5;
+    c.esc.burstCurrent = 0;
+    c.battery.cBurst = -1;
+    c.motor.maxPower = 0;
+    const out = simulate(c);
+    expect(out.ok).toBe(false);
+    if (!out.ok) expect(out.errors.length).toBe(4);
+  });
+});

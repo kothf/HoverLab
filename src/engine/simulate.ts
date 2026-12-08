@@ -58,6 +58,8 @@ export function validateMsgs(c: Config): Msg[] {
   nonNeg(c.motor.i0, 'Motor no-load current');
   pos(c.motor.v0, 'No-load test voltage');
   pos(c.motor.weight, 'Motor weight');
+  pos(c.motor.maxCurrent, 'Max current (15 s)');
+  pos(c.motor.maxPower, 'Max power (15 s)');
   pos(c.prop.diameter, 'Prop diameter');
   pos(c.prop.pitch, 'Prop pitch');
   if (!Number.isInteger(c.prop.blades) || c.prop.blades < 2 || c.prop.blades > 8) e.push({ tpl: 'Blade count must be 2–8' });
@@ -67,15 +69,18 @@ export function validateMsgs(c: Config): Msg[] {
   if (!Number.isInteger(c.battery.p) || c.battery.p < 1 || c.battery.p > 20) e.push({ tpl: 'Parallel count P must be 1–20' });
   pos(c.battery.capacity, 'Battery capacity');
   pos(c.battery.cRating, 'Battery C-rating');
+  pos(c.battery.cBurst, 'Burst C');
   nonNeg(c.battery.resistance, 'Battery resistance');
   if (c.battery.weight != null) pos(c.battery.weight, 'Battery weight');
   if (!(c.battery.maxDischarge > 0 && c.battery.maxDischarge <= 1)) e.push({ tpl: 'Usable capacity must be 1–100 %' });
   pos(c.esc.maxCurrent, 'ESC current');
+  pos(c.esc.burstCurrent, 'Burst current');
   nonNeg(c.esc.resistance, 'ESC resistance');
   nonNeg(c.esc.weight, 'ESC weight');
   pos(c.frame.weight, 'Frame weight');
   nonNeg(c.frame.payload, 'Payload');
   nonNeg(c.frame.accessoryCurrent, 'Accessory current');
+  if (c.frame.dragArea != null) pos(c.frame.dragArea, 'Frontal drag area Cd·A');
   if (c.env.temperature < -60 || c.env.temperature > 60) e.push({ tpl: 'Air temperature must be −60…60 °C' });
   if (c.env.elevation < -500 || c.env.elevation > 8000) e.push({ tpl: 'Elevation must be −500…8000 m' });
   return e;

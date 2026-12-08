@@ -1,9 +1,10 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { getLang, useT } from '../i18n';
 import { HELP_CONTENT_HE } from '../i18n/guide-he';
 import { HELP_CONTENT_RU } from '../i18n/guide-ru';
 import { ext, REPO } from './helpLinks';
 import { Icon } from './Icons';
+import { useDialog } from './useDialog';
 
 export type HelpTab = 'start' | 'examples' | 'reading' | 'calc' | 'optimizer' | 'library' | 'model' | 'warnings' | 'faq' | 'about';
 
@@ -426,15 +427,13 @@ export function HelpDialog({ initial = 'start', onClose }: Props) {
   const lang = getLang();
   const content = lang === 'ru' ? HELP_CONTENT_RU : lang === 'he' ? HELP_CONTENT_HE : CONTENT;
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  const ref = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLElement>(null);
+  useDialog(ref, onClose);
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal help-modal" role="dialog" aria-label={t('HoverLab help')} onClick={(e) => e.stopPropagation()}>
+      <div ref={ref} className="modal help-modal" role="dialog" aria-modal="true" aria-label={t('HoverLab help')} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
         <header className="modal-head">
           <h2>
             <Icon name="library" /> {tab === 'about' ? t('About HoverLab') : t('HoverLab help')}
@@ -446,12 +445,21 @@ export function HelpDialog({ initial = 'start', onClose }: Props) {
         <div className="help-layout">
           <nav className="help-nav" aria-label={t('Help topics')}>
             {TABS.map((x) => (
-              <button key={x.key} className={tab === x.key ? 'active' : ''} onClick={() => setTab(x.key)}>
+              <button
+                key={x.key}
+                {...(x.key === tab ? { 'data-autofocus': true } : {})}
+                aria-current={tab === x.key ? 'page' : undefined}
+                className={tab === x.key ? 'active' : ''}
+                onClick={() => {
+                  setTab(x.key);
+                  body.current?.scrollTo(0, 0);
+                }}
+              >
                 {t(x.label)}
               </button>
             ))}
           </nav>
-          <article className="help-body">
+          <article className="help-body" ref={body} tabIndex={0}>
             <h3>{t(TABS.find((x) => x.key === tab)!.label)}</h3>
             {content[tab]}
           </article>

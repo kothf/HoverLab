@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import { fuzzyFilter } from '../lib/fuzzy';
 import { Icon, type IconName } from './Icons';
 import { tName, useT } from '../i18n';
@@ -22,6 +22,7 @@ export function ComponentPicker<T extends { id: string; brand: string; model: st
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
+  const listId = useId();
   const results = useMemo(() => fuzzyFilter(items, query, (i) => `${i.brand} ${i.model} ${detail(i)}`, 40), [items, query, detail]);
 
   const pick = (it: T) => {
@@ -40,9 +41,16 @@ export function ComponentPicker<T extends { id: string; brand: string; model: st
     >
       <input
         type="search"
-        value={query}
+        role="combobox"
+        aria-expanded={open}
+        aria-controls={listId}
+        aria-autocomplete="list"
+        aria-activedescendant={open && results[active] ? `${listId}-${active}` : undefined}
+        // The part in use reads as the field's value; on focus the field clears for a new search.
+        value={open ? query : current ? tName(current) : ''}
         placeholder={current ? t('{name} — search to replace', { name: tName(current) }) : placeholder}
         onFocus={() => setOpen(true)}
+        onClick={() => setOpen(true)}
         onChange={(e) => {
           setQuery(e.target.value);
           setActive(0);
@@ -52,21 +60,26 @@ export function ComponentPicker<T extends { id: string; brand: string; model: st
           if (e.key === 'ArrowDown') setActive((a) => Math.min(a + 1, results.length - 1));
           else if (e.key === 'ArrowUp') setActive((a) => Math.max(a - 1, 0));
           else if (e.key === 'Enter' && results[active]) pick(results[active]);
-          else if (e.key === 'Escape') setOpen(false);
+          else if (e.key === 'Escape' && open) {
+            setOpen(false);
+            setQuery('');
+          }
           else return;
           e.preventDefault();
         }}
         aria-label={placeholder}
       />
       {open && (
-        <ul className="picker-list" role="listbox">
-          {results.length === 0 && <li className="picker-empty">{t('No matching {kind} in the library.', { kind: kindLabel })}</li>}
+        <ul className="picker-list" role="listbox" id={listId} aria-label={placeholder}>
+          {results.length === 0 && <li className="picker-empty" role="presentation">{t('No matching {kind} in the library.', { kind: kindLabel })}</li>}
           {results.map((it, i) => (
-            <li key={it.id}>
+            <li key={it.id} role="option" id={`${listId}-${i}`} aria-selected={i === active}>
               <button
                 type="button"
+                tabIndex={-1}
                 className={i === active ? 'active' : ''}
                 onMouseEnter={() => setActive(i)}
+                onMouseDown={(e) => e.preventDefault()}
                 onClick={() => pick(it)}
               >
                 <span className="picker-name">
@@ -82,7 +95,7 @@ export function ComponentPicker<T extends { id: string; brand: string; model: st
             </li>
           ))}
           {onDefine && (
-            <li className="picker-define">
+            <li className="picker-define" role="presentation">
               <button
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}

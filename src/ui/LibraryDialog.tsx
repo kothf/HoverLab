@@ -7,6 +7,7 @@ import { fuzzyFilter } from '../lib/fuzzy';
 import { parseLibraryJson } from '../lib/storage';
 import type { AnyPart } from './applyPart';
 import { Icon } from './Icons';
+import { useDialog } from './useDialog';
 import { t as tr, useT } from '../i18n';
 
 interface Props {
@@ -58,6 +59,16 @@ const FIELDS: Record<ComponentKind, FieldDef[]> = {
 
 const OPTIONAL = new Set(['ct', 'cp', 'dragArea']);
 
+type Row = Record<string, unknown>;
+/** The specs people compare a part by, with units, for the list rows. */
+const SUMMARY: Record<ComponentKind, (x: Row) => string> = {
+  motor: (x) => `${x.kv} KV · ${x.weight} ${tr('g')} · ${x.maxCurrent} ${tr('A')} · Rm ${x.rm} ${tr('mΩ')}`,
+  prop: (x) => `${x.diameter}×${x.pitch}×${x.blades} · ${x.weight} ${tr('g')}`,
+  battery: (x) => `${x.form === 'cell' ? tr('cell') : `${x.s}S`} · ${x.capacity} ${tr('mAh')} · ${x.cRating}C${x.weight ? ` · ${x.weight} ${tr('g')}` : ''}`,
+  esc: (x) => `${x.maxCurrent} / ${x.burstCurrent} ${tr('A')} · ${x.format === '4in1' ? '4-in-1' : tr('single')} · ${x.weight} ${tr('g')}`,
+  frame: (x) => `${tr(LAYOUTS[x.layout as keyof typeof LAYOUTS]?.label ?? String(x.layout))} · ≤${x.maxPropIn}" · ${x.weight} ${tr('g')}`,
+};
+
 function fromConfig(kind: ComponentKind, c: Config): Record<string, string> {
   const s = (o: object) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v == null ? '' : String(v)]));
   switch (kind) {
@@ -77,13 +88,16 @@ export function LibraryDialog({ library, custom, config, onChangeCustom, onClose
     initialModel === null ? null : { ...fromConfig(initialKind, config), brand: '', model: initialModel || '' },
   );
   const [message, setMessage] = useState<string | null>(null);
+  const [undo, setUndo] = useState<Library | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-
+  const ref = useRef<HTMLDivElement>(null);
+  const draftRef = useRef<HTMLDivElement>(null);
+  // Escape or a click outside first closes an open part form, so typed values are not lost by accident.
+  const dismiss = () => (draft ? setDraft(null) : onClose());
+  useDialog(ref, dismiss);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+    if (draft) draftRef.current?.querySelector('input')?.focus();
+  }, [draft === null]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const items = fuzzyFilter(library[kind] as { id: string; brand: string; model: string; custom?: boolean; note?: string }[], query, (i) => `${i.brand} ${i.model}`, 500);
 
@@ -122,7 +136,11 @@ export function LibraryDialog({ library, custom, config, onChangeCustom, onClose
     setMessage(tr('Saved {name}.', { name: `${item.brand} ${item.model}` }));
   };
 
-  const remove = (id: string) => onChangeCustom({ ...custom, [kind]: (custom[kind] as { id: string }[]).filter((x) => x.id !== id) });
+  const remove = (id: string, name: string) => {
+    setUndo(custom);
+    onChangeCustom({ ...custom, [kind]: (custom[kind] as { id: string }[]).filter((x) => x.id !== id) });
+    setMessage(tr('Deleted {name}.', { name }));
+  };
 
   const importFile = async (file: File) => {
     try {
@@ -137,21 +155,21 @@ export function LibraryDialog({ library, custom, config, onChangeCustom, onClose
   };
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal" role="dialog" aria-label={t('Component library')} onClick={(e) => e.stopPropagation()}>
+    <div className="modal-backdrop" onClick={dismiss}>
+      <div ref={ref} className="modal" role="dialog" aria-modal="true" aria-label={t('Component library')} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
         <header className="modal-head">
           <h2>{t('Component library')}</h2>
           <button className="btn ghost" onClick={onClose} aria-label={t('Close')}>×</button>
         </header>
-        <div className="tabs">
+        <div className="tabs" role="tablist" aria-label={t('Part type')}>
           {KINDS.map((k) => (
-            <button key={k.key} className={kind === k.key ? 'active' : ''} onClick={() => { setKind(k.key); setDraft(null); }}>
+            <button key={k.key} role="tab" aria-selected={kind === k.key} className={kind === k.key ? 'active' : ''} onClick={() => { setKind(k.key); setDraft(null); setMessage(null); setUndo(null); }}>
               <Icon name={k.key} size={16} /> {t(k.label)} <span className="muted">({library[k.key].length})</span>
             </button>
           ))}
         </div>
         <div className="row wrap">
-          <input type="search" placeholder={t('Filter…')} value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input type="search" data-autofocus aria-label={t('Filter by brand or model')} placeholder={t('Filter by brand or model…')} value={query} onChange={(e) => setQuery(e.target.value)} />
           <button className="btn small" onClick={() => setDraft({ brand: '', model: '' })}>{t('+ New part')}</button>
           <button className="btn small" onClick={() => setDraft(fromConfig(kind, config))}>{t('+ From current config')}</button>
           <button className="btn small ghost" onClick={() => fileRef.current?.click()}>{t('Import JSON')}</button>
@@ -159,9 +177,25 @@ export function LibraryDialog({ library, custom, config, onChangeCustom, onClose
           <button className="btn small ghost" onClick={() => download('hoverlab-library.json', JSON.stringify(library, null, 2), 'application/json')}>{t('Export all')}</button>
           <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && importFile(e.target.files[0])} />
         </div>
-        {message && <p className="muted small">{message}</p>}
+        {message && (
+          <p className="lib-message small" role="status">
+            {message}
+            {undo && (
+              <button
+                className="btn ghost small"
+                onClick={() => {
+                  onChangeCustom(undo);
+                  setUndo(null);
+                  setMessage(null);
+                }}
+              >
+                {t('Undo')}
+              </button>
+            )}
+          </p>
+        )}
         {draft && (
-          <div className="card draft">
+          <div className="card draft" ref={draftRef}>
             <p className="muted small">{t('Values start from your current build; change whatever differs. Custom parts are saved in this browser and can be exported as JSON.')}</p>
             <div className="grid3">
               <label className="field"><span className="field-label">{t('Brand')}</span><input value={draft.brand ?? ''} onChange={(e) => setDraft({ ...draft, brand: e.target.value })} /></label>
@@ -187,16 +221,37 @@ export function LibraryDialog({ library, custom, config, onChangeCustom, onClose
           </div>
         )}
         <div className="lib-list">
+          {items.length === 0 && (
+            <div className="lib-empty muted">
+              {t('No parts match “{q}”.', { q: query })}{' '}
+              <button className="btn small" onClick={() => setDraft({ ...fromConfig(kind, config), brand: '', model: query })}>
+                {t('Define “{q}” as a custom part', { q: query })}
+              </button>
+            </div>
+          )}
           {items.map((it) => (
             <div key={it.id} className="lib-item">
               <span>
                 {it.brand} {it.model} {it.custom && <span className="tag">{t('custom')}</span>}
                 {it.note && <span className="muted small"> · {t(it.note)}</span>}
               </span>
-              <span className="muted small">
-                {FIELDS[kind].filter((f) => f.type !== 'select').slice(0, 4).map((f) => `${t(f.label).split(' (')[0]} ${(it as unknown as Record<string, unknown>)[f.key] ?? '—'}`).join(' · ')}
+              <span className="muted small lib-specs">{SUMMARY[kind](it as unknown as Row)}</span>
+              <span className="lib-actions">
+                {onUse && (
+                  <button className="btn small" onClick={() => {
+                      onUse(kind, it as unknown as AnyPart);
+                      setUndo(null);
+                      setMessage(tr('Now using {name} in this build.', { name: `${it.brand} ${it.model}` }));
+                    }} aria-label={t('Use {name} in this build', { name: `${it.brand} ${it.model}` })}>
+                    {t('Use')}
+                  </button>
+                )}
+                {it.custom && (
+                  <button className="btn ghost small" onClick={() => remove(it.id, `${it.brand} ${it.model}`)} aria-label={t('Delete {name}', { name: `${it.brand} ${it.model}` })}>
+                    {t('Delete')}
+                  </button>
+                )}
               </span>
-              {it.custom && <button className="btn ghost small" onClick={() => remove(it.id)} aria-label={t('Delete')}>{t('Delete')}</button>}
             </div>
           ))}
         </div>
