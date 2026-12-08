@@ -23,16 +23,25 @@ const pct = (v: number) => `${fmtNum(v * 100, 0)} %`;
 export function ResultsPanel({ config, results: r, errors, snapshots, onSnapshot, onRemoveSnapshot }: Props) {
   const system = useUnits();
   const t = useT();
+  const errorCard = errors.length > 0 && (
+    <div className="card error-card" role="alert">
+      <h3>{t('Check your inputs')}</h3>
+      <ul>{errors.map((e) => <li key={e.tpl + JSON.stringify(e.vars ?? {})}>{tm(e)}</li>)}</ul>
+      {r && <p className="muted small">{t('The results below are from the last valid inputs and are out of date until this is fixed.')}</p>}
+    </div>
+  );
   if (!r) {
     return (
       <div className="results">
-        <div className="card error-card">
-          <h3>{t('Check your inputs')}</h3>
-          <ul>{errors.map((e) => <li key={e.tpl + JSON.stringify(e.vars ?? {})}>{tm(e)}</li>)}</ul>
-        </div>
+        {errorCard || (
+          <div className="card loading-card" aria-busy="true">
+            {t('Calculating…')}
+          </div>
+        )}
       </div>
     );
   }
+  const stale = errors.length > 0;
   const h = r.hover;
   const kpis: { label: string; value: string; sub?: string; tone?: 'good' | 'warn' | 'danger' }[] = [
     { label: 'Hover time', value: h ? `${fmtNum(r.hoverTime, 1)} ${t('min')}` : '—', sub: t('mixed {v} min', { v: fmtNum(r.mixedTime, 1) }), tone: h ? undefined : 'danger' },
@@ -41,12 +50,14 @@ export function ResultsPanel({ config, results: r, errors, snapshots, onSnapshot
     { label: 'Hover throttle', value: h ? pct(h.throttle) : t('cannot hover'), sub: h ? `${fmtNum(h.batteryCurrent, 1)} ${t('A')} · ${fmtNum(h.electricPower, 0)} ${t('W')}` : undefined, tone: !h || h.throttle > 0.75 ? 'danger' : h.throttle > 0.6 ? 'warn' : 'good' },
     { label: 'Specific thrust', value: h ? `${fmtNum(h.specificThrust, 2)} ${t('g/W')}` : '—', sub: h ? t('motor eff {v}', { v: pct(h.motorEfficiency) }) : undefined },
     { label: 'Peak power', value: `${fmtNum(r.max.electricPower, 0)} ${t('W')}`, sub: `${fmtNum(r.max.batteryCurrent, 1)} ${t('A')} · ${fmtNum(r.max.cRate, 1)}C` },
-    { label: 'Max speed', value: fmt(system, 'speed', r.maxSpeed), sub: t('climb {v}', { v: fmt(system, 'climb', r.climbRate) }) },
+    { label: 'Max speed', value: h ? fmt(system, 'speed', r.maxSpeed) : '—', sub: h ? t('climb {v}', { v: fmt(system, 'climb', r.climbRate) }) : undefined },
     { label: 'Best range', value: r.range ? fmt(system, 'distance', r.range.distance) : '—', sub: r.range ? t('at {v}', { v: fmt(system, 'speed', r.range.speed) }) : undefined },
   ];
 
   return (
     <div className="results">
+      {errorCard}
+      <div className={stale ? 'stale-results' : 'results-live'}>
       <div className="overview">
         <DroneSketch config={config} results={r} />
         <div className="kpis">
@@ -101,7 +112,7 @@ export function ResultsPanel({ config, results: r, errors, snapshots, onSnapshot
       </div>
 
       <div className="compare-bar">
-        <button className="btn small" onClick={onSnapshot} disabled={snapshots.length >= 3} title={t('Pin the current results to overlay them on the thrust chart')}>
+        <button className="btn small" onClick={onSnapshot} disabled={snapshots.length >= 3 || stale} title={t('Pin the current results to overlay them on the thrust chart')}>
           {t('+ Pin for comparison ({n}/3)', { n: snapshots.length })}
         </button>
         {snapshots.map((s) => (
@@ -116,6 +127,7 @@ export function ResultsPanel({ config, results: r, errors, snapshots, onSnapshot
       <Charts results={r} snapshots={snapshots} />
 
       <MetricsTable config={config} r={r} />
+      </div>
     </div>
   );
 }
@@ -192,6 +204,34 @@ function MetricsTable({ config, r }: { config: Config; r: Results }) {
           <dt>{t('Battery')}<HelpTip topic="Battery" /></dt><dd>{fmt(system, 'mass', w.battery)}</dd>
         </dl>
       </div>
+    </div>
+  );
+}
+
+/**
+ * On narrow screens the inputs come first, so the three numbers that answer "will it fly well?"
+ * stay pinned at the top while editing, with a jump to the full results.
+ */
+export function ResultsStrip({ results: r, stale }: { results: Results | null; stale: boolean }) {
+  const t = useT();
+  if (!r) return null;
+  const h = r.hover;
+  const tw = r.thrustToWeight < 1.6 ? 'danger' : r.thrustToWeight < 2 ? 'warn' : 'good';
+  const thr = !h || h.throttle > 0.75 ? 'danger' : h.throttle > 0.6 ? 'warn' : 'good';
+  return (
+    <div className={`results-strip${stale ? ' stale-results' : ''}`} aria-label={t('Key results')}>
+      <span className={h ? '' : 'danger'}>
+        <small>{t('Hover time')}</small> {h ? `${fmtNum(r.hoverTime, 1)} ${t('min')}` : '—'}
+      </span>
+      <span className={tw}>
+        <small>{t('Thrust / weight')}</small> {fmtNum(r.thrustToWeight, 1)}:1
+      </span>
+      <span className={thr}>
+        <small>{t('Hover throttle')}</small> {h ? pct(h.throttle) : t('cannot hover')}
+      </span>
+      <button className="btn small" onClick={() => document.getElementById('results')?.scrollIntoView({ behavior: 'smooth' })}>
+        {t('All results')} ↓
+      </button>
     </div>
   );
 }

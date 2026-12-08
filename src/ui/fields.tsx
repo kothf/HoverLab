@@ -60,6 +60,8 @@ export function NumberField({ label, value, onChange, quantity, unitLabel, step,
       <span className="field-input">
         <input
           id={id}
+          aria-invalid={invalid || undefined}
+          aria-describedby={invalid ? `${id}-err` : undefined}
           type="text"
           inputMode="decimal"
           value={text}
@@ -83,6 +85,11 @@ export function NumberField({ label, value, onChange, quantity, unitLabel, step,
         />
         {(u || unitLabel) && <span className="field-unit">{u ? u.label : t(unitLabel!)}</span>}
       </span>
+      {invalid && (
+        <span className="field-error" id={`${id}-err`}>
+          {t('Enter a number. The calculation keeps using {last} until then.', { last: shown || '—' })}
+        </span>
+      )}
       {slider && min !== undefined && max !== undefined && (
         <input
           className="field-slider"

@@ -34,14 +34,18 @@ export function HelpTip({ topic, text }: { topic?: string; text?: string }) {
     const close = (e: Event) => {
       if (!ref.current?.contains(e.target as Node)) setPinned(false);
     };
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setPinned(false);
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault(); // so a dialog around the tip stays open
+      setPinned(false);
+    };
     const hide = () => setPinned(false);
     document.addEventListener('pointerdown', close);
-    document.addEventListener('keydown', esc);
+    document.addEventListener('keydown', esc, true);
     window.addEventListener('scroll', hide, true);
     return () => {
       document.removeEventListener('pointerdown', close);
-      document.removeEventListener('keydown', esc);
+      document.removeEventListener('keydown', esc, true);
       window.removeEventListener('scroll', hide, true);
     };
   }, [pinned]);

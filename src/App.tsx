@@ -24,7 +24,7 @@ import { UnitsContext } from './ui/context';
 import { HelpDialog, type HelpTab } from './ui/HelpDialog';
 import { LibraryDialog } from './ui/LibraryDialog';
 import { OptimizerPanel } from './ui/OptimizerPanel';
-import { ResultsPanel } from './ui/ResultsPanel';
+import { ResultsPanel, ResultsStrip } from './ui/ResultsPanel';
 import { TopBar, type FileAction, type View } from './ui/TopBar';
 import { makeBackup, openTextFile, parseHoverLabFile, saveTextFile, type FileHandle } from './lib/files';
 import { simEngine } from './worker/engineClient';
@@ -53,7 +53,8 @@ export default function App() {
   const [custom, setCustom] = useState<Library>(loadCustomLibrary);
   const [snapshots, setSnapshots] = useState<Snapshot[]>([]);
   const [libraryOpen, setLibraryOpen] = useState<{ kind: ComponentKind; model: string | null } | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ msg: string; undo?: () => void; id: number } | null>(null);
+  const toastTimer = useRef(0);
   const reqRef = useRef(0);
   const [helpTab, setHelpTab] = useState<HelpTab | null>(null);
   const [view, setView] = useState<View>(() => (location.hash === '#optimizer' ? 'optimizer' : 'calc'));
@@ -69,7 +70,7 @@ export default function App() {
         setResults(out.results);
         setErrors([]);
       } else {
-        setResults(null);
+        // Keep the last valid results on screen (marked out of date) so the layout does not jump.
         setErrors(out.errorMsgs);
       }
     });
@@ -88,11 +89,21 @@ export default function App() {
     if (location.hash.includes('cfg=')) history.replaceState(null, '', location.pathname + location.search);
   }, []);
 
-  const notify = useCallback((msg: string) => {
-    setToast(msg);
-    window.setTimeout(() => setToast(null), 2500);
+  /** Short status message; with an undo it stays longer and offers an Undo button. */
+  const notify = useCallback((msg: string, undo?: () => void) => {
+    window.clearTimeout(toastTimer.current);
+    setToast({ msg, undo, id: Date.now() });
+    toastTimer.current = window.setTimeout(() => setToast(null), undo ? 8000 : 3500);
   }, []);
 
+  // Replacing the whole build (preset, saved design, file, optimizer) can always be taken back.
+  const configRef = useRef(config);
+  configRef.current = config;
+  const replaceBuild = (c: Config, msg: string) => {
+    const before = configRef.current;
+    setConfig(structuredClone(c));
+    notify(msg, () => setConfig(before));
+  };
   const load = (c: Config) => setConfig(structuredClone(c));
 
   const save = () => {
@@ -106,9 +117,14 @@ export default function App() {
   };
 
   const deleteSaved = (name: string) => {
+    const before = saved;
     const next = saved.filter((s) => s.name !== name);
     setSaved(next);
     storeSavedConfigs(next);
+    notify(t('Deleted “{name}”', { name: tName(name) }), () => {
+      setSaved(before);
+      storeSavedConfigs(before);
+    });
   };
 
   // Design files on the user's computer. The handle lets plain Save overwrite the same file.
@@ -138,9 +154,8 @@ export default function App() {
   const importText = (text: string, name: string, handle: FileHandle | null) => {
     const parsed = parseHoverLabFile(text);
     if (parsed?.kind === 'design') {
-      load(parsed.config);
+      replaceBuild(parsed.config, t('Loaded {name}', { name }));
       setFileHandle(handle);
-      notify(t('Loaded {name}', { name }));
     } else if (parsed?.kind === 'backup') {
       const b = parsed.backup;
       const names = new Set(b.saved.map((x) => x.name));
@@ -158,10 +173,7 @@ export default function App() {
       notify(t('Restored {n} designs and {m} custom parts', { n: b.saved.length, m: Object.values(b.custom).flat().length }));
     } else {
       const shared = decodeConfig(text.trim());
-      if (shared) {
-        load(shared);
-        notify(t('Loaded {name}', { name }));
-      } else notify(t('That file is not a HoverLab configuration'));
+      if (shared) replaceBuild(shared, t('Loaded {name}', { name })); else notify(t('That file is not a HoverLab configuration'));
     }
   };
 
@@ -200,7 +212,7 @@ export default function App() {
 
   const exportAs = async (kind: 'csv' | 'pdf' | 'json' | 'link') => {
     if (kind === 'json') download(`${slug(config.name)}.hoverlab.json`, JSON.stringify(config, null, 2), 'application/json');
-    else if (kind === 'csv' && results) download(`${slug(config.name)}-report.csv`, reportCsv(config, results), 'text/csv');
+    else if (kind === 'csv' && results && errors.length === 0) download(`${slug(config.name)}-report.csv`, reportCsv(config, results), 'text/csv');
     else if (kind === 'pdf') window.print();
     else if (kind === 'link') {
       const url = shareUrl(config);
@@ -214,7 +226,7 @@ export default function App() {
   };
 
   const snapshot = () => {
-    if (!results || snapshots.length >= 3) return;
+    if (!results || errors.length > 0 || snapshots.length >= 3) return;
     const used = new Set(snapshots.map((s) => s.color));
     const color = SNAPSHOT_COLORS.find((c) => !used.has(c)) ?? SNAPSHOT_COLORS[0];
     setSnapshots([...snapshots, { id: `s${Date.now()}`, name: config.name ? tName(config.name) : t('Config {n}', { n: snapshots.length + 1 }), color, results }]);
@@ -239,8 +251,8 @@ export default function App() {
           config={config}
           saved={saved}
           prefs={prefs}
-          canExport={!!results}
-          onLoad={load}
+          canExport={!!results && errors.length === 0}
+          onLoad={(c) => replaceBuild(c, t('Loaded {name}', { name: tName(c.name) }))}
           onDeleteSaved={deleteSaved}
           onFile={onFile}
           fileName={fileHandle?.name ?? null}
@@ -254,18 +266,19 @@ export default function App() {
             config={config}
             results={results}
             onApply={(c) => {
-              load(c);
+              replaceBuild(c, t('Applied {name}', { name: tName(c.name) }));
               setView('calc');
               history.replaceState(null, '', location.pathname + location.search);
-              notify(t('Applied {name}', { name: tName(c.name) }));
+              window.scrollTo(0, 0);
             }}
           />
         </main>
         <main className="workspace" hidden={view !== 'calc'}>
+          <ResultsStrip results={results} stale={errors.length > 0} />
           <aside className="left">
             <ConfigPanel config={config} library={library} auw={results?.auw ?? null} onChange={setConfig} onDefine={(kind, query) => setLibraryOpen({ kind, model: query })} />
           </aside>
-          <section className="right">
+          <section className="right" id="results" aria-label={t('Results')}>
             <div className="print-only print-header">
               <h1>{t('HoverLab report — {name}', { name: tName(config.name) })}</h1>
               <p>{t('Generated {date}', { date: new Date().toLocaleString(lang === 'en' ? undefined : lang) })}</p>
@@ -292,14 +305,34 @@ export default function App() {
             initialModel={libraryOpen.model}
             onChangeCustom={updateCustom}
             onUse={(kind, part) => {
+              const before = configRef.current;
               setConfig((c) => applyPart(c, kind, part));
-              notify(t('Using {name}', { name: `${part.brand} ${part.model}` }));
+              notify(t('Using {name}', { name: `${part.brand} ${part.model}` }), () => setConfig(before));
             }}
             onClose={() => setLibraryOpen(null)}
           />
         )}
         {helpTab && <HelpDialog initial={helpTab} onClose={() => setHelpTab(null)} />}
-        {toast && <div className="toast" role="status">{toast}</div>}
+        <div className="toast-region" role="status" aria-live="polite">
+          {toast && (
+            <div className="toast" key={toast.id}>
+              <span>{toast.msg}</span>
+              {toast.undo && (
+                <button
+                  className="toast-action"
+                  onClick={() => {
+                    toast.undo!();
+                    window.clearTimeout(toastTimer.current);
+                    setToast(null);
+                  }}
+                >
+                  {t('Undo')}
+                </button>
+              )}
+              <button className="toast-close" aria-label={t('Dismiss')} onClick={() => setToast(null)}>×</button>
+            </div>
+          )}
+        </div>
       </div>
     </UnitsContext.Provider>
     </LangContext.Provider>

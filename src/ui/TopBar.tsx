@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { PRESETS } from '../data/presets';
 import type { Config } from '../engine/types';
 import type { Prefs } from '../lib/storage';
@@ -30,8 +31,27 @@ function closeMenu(el: HTMLElement) {
 
 export function TopBar({ view, onView, config, saved, prefs, canExport, onLoad, onDeleteSaved, onFile, fileName, onExport, onLibrary, onHelp, onPrefs }: Props) {
   const t = useT();
+  const bar = useRef<HTMLElement>(null);
+  // Menus close on a click elsewhere, on Escape, and when another menu opens.
+  useEffect(() => {
+    const openMenus = () => [...(bar.current?.querySelectorAll<HTMLDetailsElement>('details.menu[open]') ?? [])];
+    const onDown = (e: PointerEvent) => openMenus().forEach((d) => !d.contains(e.target as Node) && d.removeAttribute('open'));
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      openMenus().forEach((d) => {
+        d.removeAttribute('open');
+        d.querySelector('summary')?.focus();
+      });
+    };
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, []);
   return (
-    <header className="topbar">
+    <header className="topbar" ref={bar}>
       <div className="brand">
         <img src="./icon.svg" alt="" width={28} height={28} />
         <span>HoverLab</span>
@@ -47,7 +67,7 @@ export function TopBar({ view, onView, config, saved, prefs, canExport, onLoad, 
         </button>
       </div>
       <nav className="actions">
-        <details className="menu">
+        <details className="menu" onToggle={(e) => e.currentTarget.open && bar.current?.querySelectorAll('details.menu[open]').forEach((d) => d !== e.currentTarget && d.removeAttribute('open'))}>
           <summary className="btn">{t('Presets')}</summary>
           <div className="menu-list">
             {PRESETS.map((p) => (
@@ -55,7 +75,7 @@ export function TopBar({ view, onView, config, saved, prefs, canExport, onLoad, 
             ))}
           </div>
         </details>
-        <details className="menu">
+        <details className="menu" onToggle={(e) => e.currentTarget.open && bar.current?.querySelectorAll('details.menu[open]').forEach((d) => d !== e.currentTarget && d.removeAttribute('open'))}>
           <summary className="btn">{t('Load / Save')}</summary>
           <div className="menu-list">
             <div className="menu-sep">{t('On this computer')}</div>
@@ -71,16 +91,17 @@ export function TopBar({ view, onView, config, saved, prefs, canExport, onLoad, 
             {saved.map((s) => (
               <div key={s.name} className="menu-row">
                 <button onClick={(e) => { onLoad(s); closeMenu(e.currentTarget); }}>{tName(s.name)}</button>
-                <button className="icon" aria-label={t('Delete {name}', { name: s.name })} onClick={() => onDeleteSaved(s.name)}>×</button>
+                <button className="icon" aria-label={t('Delete {name}', { name: tName(s.name) })} title={t('Delete {name}', { name: tName(s.name) })} onClick={() => onDeleteSaved(s.name)}>×</button>
               </div>
             ))}
           </div>
         </details>
-        <details className="menu">
+        <details className="menu" onToggle={(e) => e.currentTarget.open && bar.current?.querySelectorAll('details.menu[open]').forEach((d) => d !== e.currentTarget && d.removeAttribute('open'))}>
           <summary className="btn">{t('Export')}</summary>
           <div className="menu-list">
             <button disabled={!canExport} onClick={(e) => { onExport('pdf'); closeMenu(e.currentTarget); }}>{t('PDF report (print)')}</button>
             <button disabled={!canExport} onClick={(e) => { onExport('csv'); closeMenu(e.currentTarget); }}>{t('CSV report')}</button>
+            {!canExport && <div className="menu-note">{t('Reports need valid inputs. Fix the red message first.')}</div>}
             <button onClick={(e) => { onExport('json'); closeMenu(e.currentTarget); }}>{t('Config file (JSON)')}</button>
             <button onClick={(e) => { onExport('link'); closeMenu(e.currentTarget); }}>{t('Copy share link')}</button>
           </div>
@@ -88,7 +109,7 @@ export function TopBar({ view, onView, config, saved, prefs, canExport, onLoad, 
         <button className="btn" onClick={onLibrary}>
           <Icon name="library" size={16} /> {t('Library')}
         </button>
-        <details className="menu">
+        <details className="menu" onToggle={(e) => e.currentTarget.open && bar.current?.querySelectorAll('details.menu[open]').forEach((d) => d !== e.currentTarget && d.removeAttribute('open'))}>
           <summary className="btn" aria-label={t('Help and about')}>? {t('Help')}</summary>
           <div className="menu-list">
             <button onClick={(e) => { onHelp('start'); closeMenu(e.currentTarget); }}>{t('User guide')}</button>
@@ -96,10 +117,10 @@ export function TopBar({ view, onView, config, saved, prefs, canExport, onLoad, 
           </div>
         </details>
         <div className="seg" role="group" aria-label={t('Units')}>
-          <button className={prefs.units === 'metric' ? 'active' : ''} onClick={() => onPrefs({ ...prefs, units: 'metric' })}>{t('Metric')}</button>
-          <button className={prefs.units === 'imperial' ? 'active' : ''} onClick={() => onPrefs({ ...prefs, units: 'imperial' })}>{t('Imperial')}</button>
+          <button aria-pressed={prefs.units === 'metric'} className={prefs.units === 'metric' ? 'active' : ''} onClick={() => onPrefs({ ...prefs, units: 'metric' })}>{t('Metric')}</button>
+          <button aria-pressed={prefs.units === 'imperial'} className={prefs.units === 'imperial' ? 'active' : ''} onClick={() => onPrefs({ ...prefs, units: 'imperial' })}>{t('Imperial')}</button>
         </div>
-        <button className="btn icon-btn" aria-label={t('Toggle dark/light theme')} title={t('Toggle theme')} onClick={() => onPrefs({ ...prefs, theme: prefs.theme === 'dark' ? 'light' : 'dark' })}>
+        <button className="btn icon-btn" aria-label={prefs.theme === 'dark' ? t('Switch to light theme') : t('Switch to dark theme')} title={prefs.theme === 'dark' ? t('Switch to light theme') : t('Switch to dark theme')} onClick={() => onPrefs({ ...prefs, theme: prefs.theme === 'dark' ? 'light' : 'dark' })}>
           {prefs.theme === 'dark' ? '☀' : '☾'}
         </button>
         <select className="lang-select" aria-label={t('Language')} title={t('Language')} value={prefs.lang ?? 'en'} onChange={(e) => onPrefs({ ...prefs, lang: e.target.value as Lang })}>

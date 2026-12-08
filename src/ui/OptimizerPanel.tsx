@@ -112,23 +112,30 @@ export function OptimizerPanel({ config, results, onApply }: Props) {
         />
         <NumberField label="Min thrust/weight" unitLabel=": 1" value={t.minThrustRatio} onChange={(v) => set({ minThrustRatio: v ?? 2 })} step={0.1} />
         <NumberField label="Max hover throttle" unitLabel="%" value={t.maxHoverThrottle * 100} onChange={(v) => set({ maxHoverThrottle: (v ?? 60) / 100 })} step={5} />
-        <NumberField label="Min cells" unitLabel="S" integer value={t.minCells} onChange={(v) => set({ minCells: v ?? 1 })} step={1} min={1} max={24} />
-        <NumberField label="Max cells" unitLabel="S" integer value={t.maxCells} onChange={(v) => set({ maxCells: v ?? 6 })} step={1} min={1} max={24} />
+        <NumberField label="Min cells" unitLabel="S" integer value={t.minCells} onChange={(v) => {
+            const n = Math.max(1, v ?? 1);
+            set({ minCells: n, maxCells: Math.max(n, t.maxCells) });
+          }} step={1} min={1} max={24} />
+        <NumberField label="Max cells" unitLabel="S" integer value={t.maxCells} onChange={(v) => {
+            const n = Math.max(1, v ?? 6);
+            set({ maxCells: n, minCells: Math.min(n, t.minCells) });
+          }} step={1} min={1} max={24} />
       </div>
       <div className="row">
         <button className="btn primary wide" onClick={run} disabled={busy}>
           {busy ? tr('Optimizing…') : tr('Run automatic design optimizer')}
         </button>
         <button className="btn small ghost" onClick={() => setT(targetsFrom(config))} title={tr('Reset goals and limits to defaults, keeping the calculator build')}>
-          {tr('Reset')}
+          {tr('Reset goals')}
         </button>
       </div>
-      {error && <p className="error-text">{error}</p>}
+      {error && <p className="error-text" role="alert">{tr('The optimizer stopped with an error: {e}. Change a limit and run it again.', { e: error })}</p>}
       </div>
-      <div className="opt-out">
+      <div className="opt-out" aria-live="polite" aria-busy={busy}>
       {!result && !busy && <div className="card muted opt-empty">{tr('Results appear here. Press Run automatic design optimizer to start.')}</div>}
+      {busy && !result && <div className="card muted opt-empty">{tr('Optimizing…')}</div>}
       {result && (
-        <div className="opt-results">
+        <div className={`opt-results${busy ? ' stale-results' : ''}`}>
           <p className="muted small">
             {tr('{a} permutations evaluated, {b} feasible, in {c} ms.', { a: fmtNum(result.evaluated), b: fmtNum(result.feasible), c: fmtNum(result.elapsedMs) })}
           </p>
