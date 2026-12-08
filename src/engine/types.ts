@@ -38,6 +38,8 @@ export interface BatteryConfig {
   leadResistance?: number;
   /** Bench power supply voltage. When set, it replaces the pack as a fixed-voltage source. */
   supplyVoltage?: number | null;
+  /** Pack state for the static results: normal = nominal voltage, full = just charged, low = end of flight. */
+  chargeState?: 'normal' | 'full' | 'low';
 }
 
 export interface EscConfig {
@@ -59,6 +61,8 @@ export interface MotorConfig {
   weight: number; // g
   /** Magnet pole count (e.g. 14 for 12N14P); converts ESC telemetry eRPM to mechanical RPM. */
   poles?: number | null;
+  /** How well the motor is cooled; scales its thermal resistance. */
+  cooling?: 'excellent' | 'good' | 'medium' | 'poor' | 'very poor';
 }
 
 export interface PropConfig {
@@ -94,6 +98,10 @@ export interface BenchData {
   /** Fitted factors; applied to the simulation while `apply` is true. */
   fit: Calibration | null;
   apply: boolean;
+  /** Motor temperature measured after hovering for a while, to calibrate the thermal model. */
+  thermal?: { minutes: number; temp: number; ambient: number } | null;
+  /** Fitted factor on the motor's thermal resistance (1 = model as is). */
+  thermalFactor?: number | null;
 }
 
 export interface Config {
@@ -168,6 +176,15 @@ export interface PayloadPoint {
   hoverThrottle: number;
 }
 
+export interface DischargePoint {
+  t: number; // min
+  soc: number; // 0..1
+  cellVoltage: number; // V per cell under hover load
+  throttle: number; // hover throttle 0..1
+  current: number; // A from the battery
+  tw: number; // thrust/weight available at this point
+}
+
 export interface WeightBreakdown {
   frame: number;
   payload: number;
@@ -213,6 +230,11 @@ export interface Results {
   maxPayload: number; // extra payload g at which hover throttle hits the limit
   practicalPayload: number; // extra payload g that keeps thrust/weight ≥ 2 and hover throttle ≤ 60 %
   payloadCost: number; // min of hover time lost per extra 100 g
+  /** Hover flight simulated over the discharge curve, stopped by usable capacity or the voltage floor. */
+  discharge: DischargePoint[];
+  dischargeTime: number; // min
+  dischargeEnd: 'capacity' | 'voltage' | 'thrust';
+  endThrustToWeight: number;
   sagEnd: number; // V per cell at full throttle with the pack at the end of its usable capacity
   curves: CurvePoint[];
   payloadEnvelope: PayloadPoint[];

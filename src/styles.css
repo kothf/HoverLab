@@ -449,3 +449,7 @@ th .help, dt .help { margin-inline-start: 5px; }
 .bench-table span.danger { color: var(--danger); }
 label.check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .calibrated-note { border-color: color-mix(in srgb, var(--accent) 45%, transparent); font-size: 13px; padding: 8px 12px; }
+
+.kv-range { margin: 8px 0 0; padding: 6px 10px; border-radius: 8px; border-inline-start: 3px solid var(--accent); background: var(--panel-2); }
+.kv-range.warn { border-inline-start-color: var(--warn); }
+.bench-sub { margin: 14px 0 4px; font-size: 13px; }

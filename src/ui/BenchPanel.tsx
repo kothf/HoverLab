@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { NO_CALIBRATION, fitBench, rowErrors, usableRow, type FitResult } from '../engine/calibrate';
+import { NO_CALIBRATION, fitBench, fitThermal, rowErrors, usableRow, type FitResult } from '../engine/calibrate';
 import type { BenchData, BenchRow, Calibration, Config } from '../engine/types';
 import { fmtNum, unit } from '../lib/units';
 import { useUnits } from './context';
 import { HelpTip } from './HelpTip';
-import { Section } from './fields';
+import { NumberField, Section } from './fields';
 import { useT } from '../i18n';
 
 interface Props {
@@ -49,6 +49,7 @@ export function BenchPanel({ config: c, onChange }: Props) {
   const [erpm, setErpm] = useState(false);
   const [last, setLast] = useState<FitResult | null>(null);
   const poles = c.motor.poles ?? 14;
+  const thermal = bench.thermal ?? { minutes: 5, temp: 0, ambient: c.env.temperature };
 
   const set = (b: Partial<BenchData>) => onChange({ ...c, bench: { ...bench, ...b } });
   const setRow = (i: number, patch: Partial<BenchRow>) => set({ rows: bench.rows.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
@@ -144,6 +145,24 @@ export function BenchPanel({ config: c, onChange }: Props) {
           </label>
         </div>
       )}
+      <h4 className="bench-sub">{t('Motor temperature')}</h4>
+      <p className="muted small">{t('Hover for a few minutes, land and measure the motor bell. HoverLab scales the thermal model to match.')}</p>
+      <div className="grid3">
+        <NumberField label="Hover time before measuring" unitLabel="min" value={thermal.minutes} onChange={(v) => set({ thermal: { ...thermal, minutes: v ?? 0 } })} step={1} />
+        <NumberField label="Measured motor temperature" quantity="temp" value={thermal.temp} onChange={(v) => set({ thermal: { ...thermal, temp: v ?? 0 } })} step={1} />
+        <NumberField label="Air temperature during test" quantity="temp" value={thermal.ambient} onChange={(v) => set({ thermal: { ...thermal, ambient: v ?? 20 } })} step={1} />
+      </div>
+      <div className="row wrap">
+        <button className="btn small" disabled={!(thermal.minutes > 0 && thermal.temp > thermal.ambient)} onClick={() => set({ thermalFactor: fitThermal(c, thermal.minutes, thermal.temp, thermal.ambient), thermal })}>
+          {t('Fit thermal model')}
+        </button>
+        {bench.thermalFactor != null && (
+          <>
+            <span className="small">{t('Thermal factor {f}: the motor runs {dir} than the model predicted.', { f: fmtNum(bench.thermalFactor, 2), dir: bench.thermalFactor >= 1 ? t('hotter') : t('cooler') })}</span>
+            <button className="btn small ghost" onClick={() => set({ thermalFactor: null })}>{t('Reset')}</button>
+          </>
+        )}
+      </div>
     </Section>
   );
 }

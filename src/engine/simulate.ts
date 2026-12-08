@@ -10,6 +10,10 @@ import {
   estimatePropCt,
   estimatePropWeight,
   motorThermalResistance,
+  COOLING,
+  capacityFactor,
+  ocvAt,
+  resistanceFactor,
   speedOfSound,
 } from './physics';
 import {
@@ -24,6 +28,7 @@ import {
 } from './solver';
 import type {
   Calibration,
+  DischargePoint,
   Config,
   Msg,
   CurvePoint,
@@ -84,6 +89,7 @@ export function validateMsgs(c: Config): Msg[] {
   nonNeg(c.frame.accessoryCurrent, 'Accessory current');
   if (c.frame.dragArea != null) pos(c.frame.dragArea, 'Frontal drag area Cd·A');
   if (c.env.temperature < -60 || c.env.temperature > 60) e.push({ tpl: 'Air temperature must be −60…60 °C' });
+  if (c.battery.chargeState != null && !['normal', 'full', 'low'].includes(c.battery.chargeState)) e.push({ tpl: 'Unknown charge state' });
   if (c.env.qnh != null && (c.env.qnh < 850 || c.env.qnh > 1100)) e.push({ tpl: 'Air pressure QNH must be 850–1100 hPa' });
   if (c.battery.leadResistance != null) nonNeg(c.battery.leadResistance, 'Lead resistance');
   if (c.battery.supplyVoltage != null) pos(c.battery.supplyVoltage, 'Bench supply voltage');
@@ -113,6 +119,53 @@ export function weightBreakdown(c: Config, extraPayload = 0): WeightBreakdown {
   };
 }
 
+/** Cell voltage the static results use, by the chosen charge state. */
+export function packCellVoltage(c: Config): number {
+  const chem = CHEMISTRIES[c.battery.chemistry];
+  const state = c.battery.chargeState ?? 'normal';
+  return state === 'full' ? chem.full : state === 'low' ? endCellVoltage(c) : chem.nominal;
+}
+
+/**
+ * Hover flight over the discharge curve: open-circuit voltage falls with state of charge and the
+ * cell resistance rises when cold and near empty, so the hover current and throttle climb during
+ * the flight. Stops when the usable capacity is spent, the loaded voltage hits the chemistry
+ * minimum, or the craft can no longer hover.
+ */
+function dischargeFlight(c: Config, dr: Drive, auw: number) {
+  const chem = CHEMISTRIES[c.battery.chemistry];
+  const points: DischargePoint[] = [];
+  let end: Results['dischargeEnd'] = 'capacity';
+  if (c.battery.supplyVoltage != null && c.battery.supplyVoltage > 0) return { points, time: 0, end, endTw: 0 };
+  const s = c.battery.s;
+  const capAh = dr.capacityAh * capacityFactor(c.env.temperature);
+  const cellR = (s * c.battery.resistance) / 1000 / c.battery.p;
+  const lead = (c.battery.leadResistance ?? 0) / 1000;
+  const floor = 1 - c.battery.maxDischarge;
+  const step = 0.01;
+  let t = 0;
+  let endTw = 0;
+  for (let soc = 1; soc >= floor - 1e-9; soc -= step) {
+    const d = { ...dr, voc: s * ocvAt(c.battery.chemistry, soc), rbat: cellR * resistanceFactor(soc, c.env.temperature) + lead };
+    const hover = opAtThrust(d, auw / d.motors);
+    if (!(hover.throttle <= 1)) {
+      end = 'thrust';
+      break;
+    }
+    const cell = hover.batteryVoltage / s;
+    const tw = maxPoint(d).totalThrust / auw;
+    if (cell < chem.min) {
+      end = 'voltage';
+      break;
+    }
+    points.push({ t, soc, cellVoltage: cell, throttle: hover.throttle, current: hover.batteryCurrent, tw });
+    endTw = tw;
+    if (soc - step < floor - 1e-9) break;
+    t += ((capAh * step) / hover.batteryCurrent) * 60;
+  }
+  return { points, time: t, end, endTw };
+}
+
 /** Calibration factors in use: the bench fit when it is switched on, else none. */
 export function activeCalibration(c: Config): Calibration | null {
   return c.bench?.apply && c.bench.fit ? c.bench.fit : null;
@@ -120,7 +173,6 @@ export function activeCalibration(c: Config): Calibration | null {
 
 export function buildDrive(c: Config, cal: Calibration | null = activeCalibration(c)): Drive {
   const layout = LAYOUTS[c.frame.layout];
-  const chem = CHEMISTRIES[c.battery.chemistry];
   const ct = c.prop.ct ?? estimatePropCt(c.prop.diameter, c.prop.pitch, c.prop.blades);
   const cp = c.prop.cp ?? estimatePropCp(c.prop.diameter, c.prop.pitch, c.prop.blades);
   const lead = (c.battery.leadResistance ?? 0) / 1000;
@@ -137,7 +189,7 @@ export function buildDrive(c: Config, cal: Calibration | null = activeCalibratio
     v0: c.motor.v0,
     rm: c.motor.rm / 1000,
     resc: c.esc.resistance / 1000,
-    voc: psu ?? c.battery.s * chem.nominal,
+    voc: psu ?? c.battery.s * packCellVoltage(c),
     rbat: (psu ? 0 : (c.battery.s * c.battery.resistance) / 1000 / c.battery.p) + lead,
     iacc: c.frame.accessoryCurrent,
     capacityAh: (c.battery.capacity * c.battery.p) / 1000,
@@ -146,6 +198,7 @@ export function buildDrive(c: Config, cal: Calibration | null = activeCalibratio
     ambient: c.env.temperature,
     speedOfSound: speedOfSound(c.env.temperature),
     throttleMax: cal?.throttleMax ?? 1,
+    rthFactor: COOLING[c.motor.cooling ?? 'medium'] * (c.bench?.thermalFactor ?? 1),
   };
 }
 
@@ -355,7 +408,7 @@ export function simulate(c: Config): SimulationOutcome {
   const curves: CurvePoint[] = [];
   for (let i = 1; i <= 20; i++) {
     const op = opAtThrottle(dr, i / 20);
-    curves.push({ ...op, throttlePct: i * 5, steadyTemp: dr.ambient + op.motorLoss * motorThermalResistance(dr.motorWeight) });
+    curves.push({ ...op, throttlePct: i * 5, steadyTemp: dr.ambient + op.motorLoss * motorThermalResistance(dr.motorWeight) * (dr.rthFactor ?? 1) });
   }
   let optimum = curves[0];
   for (let i = 1; i <= 40; i++) {
@@ -373,6 +426,7 @@ export function simulate(c: Config): SimulationOutcome {
   const discArea = (discs * Math.PI * dr.d * dr.d) / 4;
   const ff = forwardFlight(dr, auw, cda, max);
 
+  const flight = dischargeFlight(c, dr, auw);
   const maxPayload = maxExtraPayload(dr, auw);
   const practicalPayload = Math.max(0, Math.min(max.totalThrust / PRACTICAL_TW - auw, maxExtraPayload(dr, auw, PRACTICAL_HOVER_THROTTLE)));
   const heavier = hoverAt(dr, auw + 100);
@@ -424,6 +478,10 @@ export function simulate(c: Config): SimulationOutcome {
     maxPayload,
     practicalPayload,
     payloadCost,
+    discharge: flight.points,
+    dischargeTime: flight.time,
+    dischargeEnd: flight.end,
+    endThrustToWeight: flight.endTw,
     sagEnd,
     curves,
     payloadEnvelope,

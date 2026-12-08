@@ -60,6 +60,52 @@ export const CHEMISTRIES: Record<Chemistry, ChemistryInfo> = {
   liion: { label: 'Li-ion', nominal: 3.6, full: 4.2, min: 3.0, empty: 3.45, energyDensity: 200, cRating: 8, cBurst: 15, resistanceK: 75 },
 };
 
+/**
+ * Resting (open-circuit) cell voltage against state of charge, from 100 % down to 0 % in 10 % steps.
+ * Typical curves for hobby cells at 20–25 °C, read from published discharge data
+ * (LiPo and LiHV pouch cells, NMC 18650/21700 Li-ion, LiFePO4); ±0.05 V between brands.
+ */
+export const OCV: Record<Chemistry, number[]> = {
+  lipo: [4.2, 4.08, 3.99, 3.92, 3.87, 3.83, 3.79, 3.75, 3.7, 3.61, 3.3],
+  lihv: [4.35, 4.2, 4.1, 4.03, 3.97, 3.91, 3.86, 3.81, 3.75, 3.65, 3.3],
+  liion: [4.2, 4.06, 3.96, 3.87, 3.78, 3.69, 3.61, 3.52, 3.42, 3.28, 2.9],
+  lifepo4: [3.45, 3.34, 3.32, 3.3, 3.29, 3.28, 3.27, 3.25, 3.22, 3.15, 2.8],
+};
+
+/** Open-circuit cell voltage at a state of charge (0..1). */
+export function ocvAt(chem: Chemistry, soc: number): number {
+  const t = OCV[chem];
+  const x = Math.min(Math.max(1 - soc, 0), 1) * 10;
+  const i = Math.min(Math.floor(x), 9);
+  return t[i] + (t[i + 1] - t[i]) * (x - i);
+}
+
+/**
+ * Cell resistance relative to its rated value: rises when cold (about 2.5 % per °C below 25 °C,
+ * a common fit to LiPo and Li-ion impedance data) and towards the end of discharge.
+ */
+export function resistanceFactor(soc: number, temperatureC: number): number {
+  const cold = temperatureC < 25 ? 1 + 0.025 * (25 - temperatureC) : 1;
+  const low = soc < 0.3 ? 1 + 1.5 * (0.3 - soc) : 1;
+  return cold * low;
+}
+
+/** Share of rated capacity available at a temperature (Li cells lose about 0.5 %/°C below 20 °C). */
+export function capacityFactor(temperatureC: number): number {
+  return temperatureC < 20 ? Math.max(0.6, 1 - 0.005 * (20 - temperatureC)) : 1;
+}
+
+export type ChargeState = 'normal' | 'full' | 'low';
+
+/** Cooling quality of the motor's mounting and airflow, as a factor on its thermal resistance. */
+export const COOLING: Record<'excellent' | 'good' | 'medium' | 'poor' | 'very poor', number> = {
+  excellent: 0.7,
+  good: 0.85,
+  medium: 1,
+  poor: 1.25,
+  'very poor': 1.6,
+};
+
 export function defaultCellResistance(chem: Chemistry, capacityMah: number): number {
   return CHEMISTRIES[chem].resistanceK / Math.max(capacityMah / 1000, 0.05);
 }

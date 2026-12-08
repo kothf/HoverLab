@@ -195,6 +195,8 @@ function MetricsTable({ config, r }: { config: Config; r: Results }) {
           <dt>{t('Practical extra payload')}<HelpTip topic="Practical extra payload" /></dt><dd>{fmt(system, 'mass', r.practicalPayload)}</dd>
           <dt>{t('Max extra payload')}<HelpTip topic="Max extra payload" /></dt><dd>{fmt(system, 'mass', r.maxPayload)}</dd>
           <dt>{t('Hover time per {m}', { m: fmt(system, 'mass', 100) })}<HelpTip topic="Hover time per 100 g" /></dt><dd>−{fmtNum(r.payloadCost * 60)} {t('s')}</dd>
+          <dt>{t('Hover time, discharge model')}<HelpTip topic="Hover time, discharge model" /></dt><dd>{r.discharge.length ? `${fmtNum(r.dischargeTime, 1)} ${t('min')}` : '—'}</dd>
+          <dt>{t('Thrust/weight at landing')}<HelpTip topic="Thrust/weight at landing" /></dt><dd>{r.discharge.length ? `${fmtNum(r.endThrustToWeight, 2)} : 1` : '—'}</dd>
           <dt>{t('Sag at end of pack')}<HelpTip topic="Sag at end of pack" /></dt><dd>{fmtNum(r.sagEnd, 2)} {t('V/cell')}</dd>
           <dt>{t('Air density')}<HelpTip topic="Air density" /></dt><dd>{fmtNum(r.airDensity, 3)} {t('kg/m³')}</dd>
           <dt>{t('Disc area')}<HelpTip topic="Disc area" /></dt><dd>{fmtNum(r.discArea * 100, 1)} {t('dm²')}</dd>

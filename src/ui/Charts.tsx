@@ -13,13 +13,14 @@ export interface Snapshot {
   results: Results;
 }
 
-type Tab = 'thrust' | 'power' | 'tvc' | 'motor' | 'eff' | 'thermal' | 'payload';
+type Tab = 'thrust' | 'power' | 'tvc' | 'motor' | 'eff' | 'battery' | 'thermal' | 'payload';
 const TABS: { key: Tab; label: string }[] = [
   { key: 'thrust', label: 'Thrust' },
   { key: 'power', label: 'Current & power' },
   { key: 'tvc', label: 'Thrust vs current' },
   { key: 'motor', label: 'Motor characteristics' },
   { key: 'eff', label: 'Efficiency' },
+  { key: 'battery', label: 'Battery discharge' },
   { key: 'thermal', label: 'Motor thermal' },
   { key: 'payload', label: 'Payload envelope' },
 ];
@@ -154,6 +155,23 @@ export function Charts({ results: r, snapshots, bench = [] }: { results: Results
               <Line yAxisId="e" type="monotone" dataKey="total" name={t('Drive')} stroke={C.d} strokeWidth={2} dot={false} />
               <Line yAxisId="g" type="monotone" dataKey="gw" name={t('Specific thrust')} stroke={C.b} strokeWidth={2} strokeDasharray="5 3" dot={false} />
             </LineChart>
+          ) : tab === 'battery' ? (
+            <LineChart data={r.discharge.map((p) => ({ t: +p.t.toFixed(2), v: +p.cellVoltage.toFixed(3), thr: +(p.throttle * 100).toFixed(1), tw: +p.tw.toFixed(2) }))} margin={{ top: 10, right: 0, bottom: 18, left: 0 }}>
+              <CartesianGrid stroke="var(--grid)" />
+              <XAxis dataKey="t" type="number" domain={[0, 'dataMax']} {...axisProps} tickFormatter={(v: number) => tickText(v, ` ${t('min')}`)} label={{ value: t('Hover time'), position: 'insideBottom', offset: -10, fill: 'var(--muted)' }} />
+              <YAxis yAxisId="v" {...axisProps} domain={['auto', 'auto']} tickFormatter={(v: number) => tickText(v, ` ${t('V')}`)} width={60} />
+              <YAxis yAxisId="p" orientation="right" {...axisProps} domain={[0, 100]} ticks={PCT_TICKS} tickFormatter={(v: number) => tickText(v, '%')} width={55} />
+              <YAxis yAxisId="w" hide domain={[0, 'auto']} />
+              <Tooltip
+                contentStyle={tooltipStyle}
+                formatter={(v: number, n) => (n === t('Cell voltage under load') ? `${v.toFixed(2)} ${t('V')}` : n === t('Thrust / weight') ? `${v.toFixed(2)} : 1` : `${v.toFixed(0)} %`)}
+                labelFormatter={(l) => `${l} ${t('min')}`}
+              />
+              <Legend {...legendProps} />
+              <Line yAxisId="v" type="monotone" dataKey="v" name={t('Cell voltage under load')} stroke={C.a} strokeWidth={2.5} dot={false} />
+              <Line yAxisId="p" type="monotone" dataKey="thr" name={t('Hover throttle')} stroke={C.b} strokeWidth={2} dot={false} />
+              <Line yAxisId="w" type="monotone" dataKey="tw" name={t('Thrust / weight')} stroke={C.c} strokeWidth={1.5} strokeDasharray="5 3" dot={false} />
+            </LineChart>
           ) : tab === 'thermal' ? (
             <LineChart data={r.thermal.map((p) => ({ t: p.t, temp: +tu.toDisplay(p.temp).toFixed(1) }))} margin={{ top: 10, right: 16, bottom: 18, left: 0 }}>
               <CartesianGrid stroke="var(--grid)" />
@@ -173,6 +191,18 @@ export function Charts({ results: r, snapshots, bench = [] }: { results: Results
             </LineChart>
           )}
         </ResponsiveContainer>
+        {tab === 'battery' && (
+          <p className="muted small">
+            {r.discharge.length === 0
+              ? t('Not available with a bench power supply.')
+              : t('Hover from a full pack: {m} min until {why}. Thrust/weight falls from {a} to {b} as the voltage drops.', {
+                  m: r.dischargeTime.toFixed(1),
+                  why: r.dischargeEnd === 'capacity' ? t('the usable capacity is spent') : r.dischargeEnd === 'voltage' ? t('the cell voltage under load reaches the minimum') : t('the craft can no longer hover'),
+                  a: (r.discharge[0]?.tw ?? 0).toFixed(2),
+                  b: r.endThrustToWeight.toFixed(2),
+                })}
+          </p>
+        )}
         {tab === 'tvc' && <p className="muted small">{t('One motor as a wattmeter in front of its ESC reads it, so you can compare with published motor tests and your own bench.')}</p>}
         {tab === 'motor' && <p className="muted small">{t('Along this prop’s load line. RPM and steady temperature (if held indefinitely) are on hidden scales; hover over the chart to read them.')}</p>}
         {tab === 'payload' && r.payloadEnvelope.length === 0 && <p className="muted center">{t('Craft cannot hover, so there is no payload envelope.')}</p>}

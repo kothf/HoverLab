@@ -135,4 +135,11 @@ export const HELP: Record<string, string> = {
   "eRPM": "Electrical RPM as ESC telemetry reports it: RPM × poles / 2. Some ESCs struggle above about 200,000–300,000 eRPM.",
   "Disc area": "Total area swept by the propellers (coaxial pairs count once).",
   "Disc loading": "All-up weight per propeller disc area. Lower is more efficient: under 30 g/dm² is very efficient, 5\" racers run 60–100 g/dm².",
+  "Charge state": "Which pack voltage the static results use. Normal: nominal voltage, the average over a flight (use this to compare builds). Full: a freshly charged pack, for peak thrust and current. Low: the end of a flight, for the weakest punch. The Battery discharge chart covers the whole flight either way.",
+  "Motor cooling": "How well air reaches the motor. Excellent: open bell in full prop wash. Medium: a typical quad arm. Poor: enclosed, ducted or under a canopy. Scales the motor's thermal resistance (0.7× to 1.6×).",
+  "Hover time before measuring": "How long the craft hovered (or the motor ran at the hover point on the bench) before you measured the temperature.",
+  "Measured motor temperature": "Temperature of the motor bell or stator right after landing, from an IR thermometer or thermocouple.",
+  "Air temperature during test": "Ambient temperature when you measured.",
+  "Hover time, discharge model": "Hover time from a full pack with the voltage falling along the cell's discharge curve and the resistance rising when cold or nearly empty. Usually a few percent longer than the FRS figure, which assumes nominal voltage throughout.",
+  "Thrust/weight at landing": "Thrust-to-weight left when the usable capacity is spent. Below about 1.5 the craft feels sluggish at the end of a flight.",
 };

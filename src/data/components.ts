@@ -17,7 +17,7 @@ interface Base {
   note?: string;
 }
 
-export interface MotorItem extends Base, Required<Omit<MotorConfig, 'name' | 'poles'>> {
+export interface MotorItem extends Base, Required<Omit<MotorConfig, 'name' | 'poles' | 'cooling'>> {
   poles?: number | null;
 }
 export interface PropItem extends Base, Omit<PropConfig, 'name'> {}

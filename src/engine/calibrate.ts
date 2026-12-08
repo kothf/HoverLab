@@ -1,5 +1,5 @@
-import { buildDrive } from './simulate';
-import { opAtThrottle, type Drive } from './solver';
+import { buildDrive, simulate } from './simulate';
+import { opAtThrottle, thermalModel, type Drive } from './solver';
 import type { BenchRow, Calibration, Config, OperatingPoint } from './types';
 
 // Bench calibration: fits four correction factors so that a single motor on the test stand matches
@@ -117,4 +117,34 @@ export function fitBench(c: Config, rows: BenchRow[]): FitResult | null {
     }
   }
   return { fit, before: rmsError(c, NO_CALIBRATION, use), after: rmsError(c, fit, use), main };
+}
+
+/**
+ * Factor on the motor's thermal resistance that makes the model reach the measured temperature
+ * after hovering for the given time. Both the steady rise and the time constant scale with it.
+ */
+export function fitThermal(c: Config, minutes: number, temp: number, ambient: number): number | null {
+  if (!(minutes > 0) || !(temp > ambient)) return null;
+  const at = (f: number) => {
+    const cf: Config = { ...c, env: { ...c.env, temperature: ambient }, bench: { ...(c.bench ?? { rows: [], fit: null, apply: false }), thermalFactor: f } };
+    const out = simulate(cf);
+    if (!out.ok || !out.results.hover) return null;
+    const dr = buildDrive(cf);
+    const tm = thermalModel(dr, out.results.hover.motorLoss, out.results.hover.motorLoss);
+    // Starts cold at ambient, so the rise follows the first-order step response.
+    return ambient + (tm.hover - ambient) * (1 - Math.exp((-minutes * 60) / tm.timeConstant));
+  };
+  let lo = 0.2;
+  let hi = 5;
+  const tLo = at(lo);
+  const tHi = at(hi);
+  if (tLo == null || tHi == null) return null;
+  if (temp <= tLo) return lo;
+  if (temp >= tHi) return hi;
+  for (let i = 0; i < 40; i++) {
+    const mid = Math.sqrt(lo * hi);
+    if ((at(mid) ?? 0) < temp) lo = mid;
+    else hi = mid;
+  }
+  return Math.sqrt(lo * hi);
 }

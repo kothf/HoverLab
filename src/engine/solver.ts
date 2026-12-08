@@ -27,6 +27,8 @@ export interface Drive {
   speedOfSound: number;
   /** Share of the supply voltage the ESC applies at full command (1 = ideal; from bench calibration). */
   throttleMax?: number;
+  /** Factor on the motor's thermal resistance (cooling quality and thermal calibration). */
+  rthFactor?: number;
 }
 
 const TWO_PI = 2 * Math.PI;
@@ -180,7 +182,7 @@ export function flightMinutes(dr: Drive, batteryCurrent: number): number {
 export const MAX_TEMP_WINDOW_S = 15;
 
 export function thermalModel(dr: Drive, hoverLoss: number, maxLoss: number) {
-  const rth = motorThermalResistance(dr.motorWeight);
+  const rth = motorThermalResistance(dr.motorWeight) * (dr.rthFactor ?? 1);
   const tau = rth * motorHeatCapacity(dr.motorWeight);
   const hover = dr.ambient + hoverLoss * rth;
   const ss = dr.ambient + maxLoss * rth;
