@@ -2,6 +2,7 @@
 // these functions, which run the same physics as the calculator, and quotes what they return.
 
 import type { ComponentKind, Library } from '../data/components';
+import { NO_CALIBRATION, fitBench, rowErrors, usableRow } from '../engine/calibrate';
 import { matchKv } from '../engine/optimizer';
 import { sensitivity } from '../engine/planning';
 import { simulate } from '../engine/simulate';
@@ -61,6 +62,43 @@ export function summarize(r: Results) {
 /** The inputs that matter, without bench rows, missions and prices. */
 export function describeConfig(c: Config) {
   return { name: c.name, environment: c.env, frame: c.frame, battery: c.battery, esc: c.esc, motor: c.motor, prop: { ...c.prop, table: c.prop.table ? '(measured table)' : undefined } };
+}
+
+/**
+ * Bench and log measurements next to what the model predicts for each row, plus the fitted
+ * correction factors, so a diagnosis can quote real numbers. Null when there are no measurements.
+ */
+export function describeBench(c: Config) {
+  const b = c.bench;
+  const rows = (b?.rows ?? []).filter(usableRow);
+  if (!b || !rows.length) return null;
+  const fit = fitBench(c, rows);
+  const e = (x: number | null) => (x == null ? null : pct(x));
+  return {
+    about: 'One motor with this prop on a test stand (rows may also come from a flight log). Model error = predicted ÷ measured − 1, without calibration.',
+    rows: rows.map((r) => {
+      const { op, err } = rowErrors(c, NO_CALIBRATION, r);
+      return {
+        throttle_pct: r.throttle,
+        measured: { thrust_g: r.thrust, current_A: r.current, supplyVoltage_V: r.voltage, rpm: r.rpm },
+        model: { thrust_g: Math.round(op.thrustPerMotor), current_A: r1(op.supplyPerMotor), rpm: Math.round(op.rpm) },
+        modelError_pct: { thrust: e(err.thrust), current: e(err.current), rpm: e(err.rpm) },
+      };
+    }),
+    fittedFactors: fit
+      ? {
+          propThrust_ct: r1(fit.fit.ct, 2),
+          propPower_cp: r1(fit.fit.cp, 2),
+          motorKv: r1(fit.fit.kv, 2),
+          fullThrottleVoltageShare: r1(fit.fit.throttleMax, 2),
+          rmsErrorBefore_pct: pct(fit.before),
+          rmsErrorAfter_pct: pct(fit.after),
+          factorThatMovedMost: fit.main,
+        }
+      : null,
+    calibrationInUse: !!(b.fit && b.apply),
+    motorTemperatureTest: b.thermal && b.thermal.temp > 0 ? { hoverMinutes: b.thermal.minutes, measured_C: b.thermal.temp, ambient_C: b.thermal.ambient, fittedThermalFactor: b.thermalFactor != null ? r1(b.thermalFactor, 2) : null } : null,
+  };
 }
 
 export const SECTIONS = ['env', 'frame', 'battery', 'esc', 'motor', 'prop'] as const;
