@@ -9,6 +9,7 @@ import { useUnits } from './context';
 import { DroneSketch } from './DroneSketch';
 import { HelpTip } from './HelpTip';
 import { deriveInsights } from './insights';
+import { ReportSummary } from './ReportSummary';
 
 interface Props {
   config: Config;
@@ -122,6 +123,8 @@ export function ResultsPanel({ config, results: r, errors, snapshots, onSnapshot
           ))}
         </ul>
       </div>
+
+      <ReportSummary config={config} results={r} />
 
       <div className="compare-bar">
         <button className="btn small" onClick={onSnapshot} disabled={snapshots.length >= 3 || stale} title={t('Pin the current results to overlay them on the thrust chart')}>

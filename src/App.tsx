@@ -324,6 +324,7 @@ export default function App() {
             initialModel={libraryOpen.model}
             aiSettings={ai}
             onAiSettings={updateAi}
+            results={errors.length ? null : results}
             onChangeCustom={updateCustom}
             onUse={(kind, part) => {
               const before = configRef.current;

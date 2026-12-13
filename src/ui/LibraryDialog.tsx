@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import type { ComponentKind, Library } from '../data/components';
 import { CHEMISTRIES, LAYOUTS } from '../engine/physics';
 import type { Config } from '../engine/types';
@@ -11,7 +11,11 @@ import { useDialog } from './useDialog';
 import { AiFill } from './AiFill';
 import { checkPart, type ExtractResult, type FieldMark } from '../ai/partExtract';
 import type { AiSettings } from '../ai/settings';
-import { t as tr, tm, useT } from '../i18n';
+import { LangContext, t as tr, tm, useT } from '../i18n';
+import { applyFilter, buildHint, cleanFilter, searchPrompt, searchSchema, SEARCH_FIELDS, type SearchFilter } from '../ai/librarySearch';
+import { requestJson } from '../ai/provider';
+import { AiTextBox } from './AiTextBox';
+import type { Results } from '../engine/types';
 
 interface Props {
   library: Library; // merged (custom first)
@@ -25,6 +29,8 @@ interface Props {
   onUse?: (kind: ComponentKind, part: AnyPart) => void;
   aiSettings: AiSettings;
   onAiSettings: (s: AiSettings) => void;
+  /** Current results, so "a motor for my build" can use its numbers. */
+  results?: Results | null;
 }
 
 const KINDS: { key: ComponentKind; label: string }[] = [
@@ -92,7 +98,7 @@ const BASIS_NOTE: Record<FieldMark['basis'], string> = {
   kept: 'not in the source; previous value kept',
 };
 
-export function LibraryDialog({ library, custom, config, onChangeCustom, onClose, initialKind = 'motor', initialModel = null, onUse, aiSettings, onAiSettings }: Props) {
+export function LibraryDialog({ library, custom, config, onChangeCustom, onClose, initialKind = 'motor', initialModel = null, onUse, aiSettings, onAiSettings, results = null }: Props) {
   const t = useT();
   const [kind, setKind] = useState<ComponentKind>(initialKind);
   const [query, setQuery] = useState('');
@@ -123,7 +129,25 @@ export function LibraryDialog({ library, custom, config, onChangeCustom, onClose
     if (marks[key]) setMarks(({ [key]: _, ...rest }) => rest);
   };
 
-  const items = fuzzyFilter(library[kind] as { id: string; brand: string; model: string; custom?: boolean; note?: string }[], query, (i) => `${i.brand} ${i.model}`, 500);
+  const lang = useContext(LangContext);
+  const [aiFilter, setAiFilter] = useState<SearchFilter | null>(null);
+  const smartSearch = async (text: string, signal: AbortSignal, onProgress: (p: number) => void) => {
+    const hint = JSON.stringify(buildHint(config, results));
+    const raw = await requestJson(
+      aiSettings,
+      { system: searchPrompt({ en: 'English', ru: 'Russian', he: 'Hebrew' }[lang]), text: `Request: ${text}\n\nCurrent build: ${hint}\n\nThe tab open now: ${kind}.`, schema: searchSchema(), signal },
+      onProgress,
+    );
+    const f = cleanFilter(raw, kind);
+    setAiFilter(f);
+    setKind(f.kind);
+    setQuery('');
+    setDraft(null);
+    return null;
+  };
+  const ranked = aiFilter && aiFilter.kind === kind ? applyFilter(library[kind] as unknown as { id: string; brand: string; model: string; custom?: boolean; note?: string }[], aiFilter) : null;
+  const nearOnly = ranked != null && ranked.length > 0 && !ranked[0].match;
+  const items = ranked ? ranked.map((x) => x.item) : fuzzyFilter(library[kind] as { id: string; brand: string; model: string; custom?: boolean; note?: string }[], query, (i) => `${i.brand} ${i.model}`, 500);
 
   const save = (use = false) => {
     if (!draft) return;
@@ -195,7 +219,7 @@ export function LibraryDialog({ library, custom, config, onChangeCustom, onClose
           ))}
         </div>
         <div className="row wrap">
-          <input type="search" data-autofocus aria-label={t('Filter by brand or model')} placeholder={t('Filter by brand or model…')} value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input type="search" data-autofocus aria-label={t('Filter by brand or model')} placeholder={t('Filter by brand or model…')} value={query} onChange={(e) => { setQuery(e.target.value); setAiFilter(null); }} />
           <button className="btn small" onClick={() => setDraft({ brand: '', model: '' })}>{t('+ New part')}</button>
           <button className="btn small" onClick={() => setDraft(fromConfig(kind, config))}>{t('+ From current config')}</button>
           <button className="btn small ghost" onClick={() => fileRef.current?.click()}>{t('Import JSON')}</button>
@@ -203,6 +227,31 @@ export function LibraryDialog({ library, custom, config, onChangeCustom, onClose
           <button className="btn small ghost" onClick={() => download('hoverlab-library.json', JSON.stringify(library, null, 2), 'application/json')}>{t('Export all')}</button>
           <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && importFile(e.target.files[0])} />
         </div>
+        <AiTextBox
+          title={t('Search by description')}
+          hint={t('For example “a motor for my build that is lighter” or “6S pack around 1300 mAh for a 5 inch”.')}
+          placeholder={t('Describe the part you need…')}
+          sendLabel={t('Search')}
+          workingLabel={t('Working out the filters…')}
+          what={t('the text you typed and a few numbers of your build (cells, prop size, weight, currents)')}
+          run={smartSearch}
+        />
+        {aiFilter && aiFilter.kind === kind && (
+          <div className="ai-filter small" role="status">
+            <span>
+              ✦ {nearOnly ? t('No part is inside every range; the closest ones are shown.') : t('Parts matching: {n}.', { n: ranked!.length })}{' '}
+              {[
+                ...(aiFilter.words ? [`“${aiFilter.words}”`] : []),
+                ...aiFilter.ranges.map((r) => {
+                  const label = t(SEARCH_FIELDS[kind].find((f) => f.key === r.field)?.label ?? r.field);
+                  return `${label} ${r.min != null && r.max != null ? `${r.min}–${r.max}` : r.min != null ? `≥ ${r.min}` : `≤ ${r.max}`}`;
+                }),
+              ].join(' · ')}
+            </span>
+            {aiFilter.why && <span className="muted">{aiFilter.why}</span>}
+            <button className="btn small ghost" onClick={() => setAiFilter(null)}>{t('Clear filter')}</button>
+          </div>
+        )}
         {message && (
           <p className="lib-message small" role="status">
             {message}

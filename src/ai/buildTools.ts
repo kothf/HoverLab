@@ -4,7 +4,8 @@
 import type { ComponentKind, Library } from '../data/components';
 import { NO_CALIBRATION, fitBench, rowErrors, usableRow } from '../engine/calibrate';
 import { matchKv } from '../engine/optimizer';
-import { sensitivity } from '../engine/planning';
+import { fcParams, linearHover, sensitivity, thrustExpo } from '../engine/planning';
+import { CHEMISTRIES } from '../engine/physics';
 import { simulate } from '../engine/simulate';
 import type { Config, Results } from '../engine/types';
 import { fuzzyFilter } from '../lib/fuzzy';
@@ -202,6 +203,11 @@ export const TOOLS = [
     input_schema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
+    name: 'fc_parameters',
+    description: 'The flight-controller parameters HoverLab suggests for the current build (ArduPilot, Betaflight or INAV) and how each value was derived from the engine results. Use it to explain the parameters.',
+    input_schema: { type: 'object', properties: { firmware: { type: 'string', enum: ['ardupilot', 'betaflight', 'inav'] } }, required: ['firmware'], additionalProperties: false },
+  },
+  {
     name: 'propose_change',
     description:
       'Shows the user a change they can apply to their build with one click, with before/after numbers from the engine. Call it at most twice per answer, only for changes you recommend. Pass either changes, cells (Kv matched) or a library part.',
@@ -270,6 +276,25 @@ export function runTool(ctx: ToolContext, name: string, input: Record<string, un
     }
     case 'sensitivity':
       return sensitivity(ctx.config).map((s) => ({ input: s.input, step: s.step, hoverTimeChange_pct: s.time.map((x) => pct(x)), thrustToWeightChange_pct: s.tw.map((x) => pct(x)) }));
+    case 'fc_parameters': {
+      const fw = (['ardupilot', 'betaflight', 'inav'] as const).includes(input.firmware as 'inav') ? (input.firmware as 'ardupilot' | 'betaflight' | 'inav') : 'ardupilot';
+      const r = ctx.results;
+      const chem = CHEMISTRIES[ctx.config.battery.chemistry];
+      const e = thrustExpo(r);
+      const share = r.hoverThrustShare ?? 0.5;
+      return {
+        firmware: fw,
+        parameters: fcParams(ctx.config, r)[fw],
+        derivation: {
+          thrustExpo: `fitted so thrust/maxThrust = (1-e)*x + e*x^2 matches the engine's throttle-to-thrust curve; e = ${r1(e, 2)}`,
+          hoverThrottle: `hover thrust is ${pct(share)} % of full thrust; through the expo curve that is a linearised hover throttle of ${r1(linearHover(share, e), 2)} (ArduPilot MOT_THST_HOVER); raw ESC hover throttle is ${r.hover ? pct(r.hover.throttle) : 'n/a'} % (INAV nav_mc_hover_thr = 1000 + raw × 1000)`,
+          batteryVoltages: `${ctx.config.battery.s} cells of ${chem.label}: full ${chem.full} V/cell, empty ${chem.min} V/cell, low warning at empty + 0.2 V/cell`,
+          capacity: `${Math.round(ctx.config.battery.capacity * ctx.config.battery.p)} mAh; low-capacity warning keeps ${pct(1 - ctx.config.battery.maxDischarge)} % in reserve, critical at half of that`,
+          harmonicNotch: r.hover ? `ArduPilot throttle-based notch centred on the hover motor frequency ${Math.round(r.hover.rpm)} rpm / 60 = ${Math.round(r.hover.rpm / 60)} Hz, bandwidth half of that, scaled by the hover throttle` : 'not set: the build cannot hover',
+          motorPoles: `${ctx.config.motor.poles ?? 14} magnet poles (for RPM telemetry and the RPM filter)`,
+        },
+      };
+    }
     case 'propose_change': {
       let config: Config;
       let errors: string[] = [];
