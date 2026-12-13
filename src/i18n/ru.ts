@@ -1,6 +1,8 @@
+import { AI_RU } from './ai';
 // Russian translation. Keys are the English UI strings; {placeholders} must be kept as they are.
 
 export const RU: Record<string, string> = {
+  ...AI_RU,
   // App shell
   'HoverLab — quadcopter calculator': 'HoverLab — калькулятор мультикоптеров',
   'Save configuration as': 'Сохранить конфигурацию как',

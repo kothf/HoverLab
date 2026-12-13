@@ -8,7 +8,10 @@ import { parseLibraryJson } from '../lib/storage';
 import type { AnyPart } from './applyPart';
 import { Icon } from './Icons';
 import { useDialog } from './useDialog';
-import { t as tr, useT } from '../i18n';
+import { AiFill } from './AiFill';
+import { checkPart, type ExtractResult, type FieldMark } from '../ai/partExtract';
+import type { AiSettings } from '../ai/settings';
+import { t as tr, tm, useT } from '../i18n';
 
 interface Props {
   library: Library; // merged (custom first)
@@ -20,6 +23,8 @@ interface Props {
   initialKind?: ComponentKind;
   initialModel?: string | null;
   onUse?: (kind: ComponentKind, part: AnyPart) => void;
+  aiSettings: AiSettings;
+  onAiSettings: (s: AiSettings) => void;
 }
 
 const KINDS: { key: ComponentKind; label: string }[] = [
@@ -80,7 +85,14 @@ function fromConfig(kind: ComponentKind, c: Config): Record<string, string> {
   }
 }
 
-export function LibraryDialog({ library, custom, config, onChangeCustom, onClose, initialKind = 'motor', initialModel = null, onUse }: Props) {
+const BASIS_NOTE: Record<FieldMark['basis'], string> = {
+  stated: 'from the source',
+  converted: 'converted from the source',
+  estimated: 'HoverLab estimate from size and Kv',
+  kept: 'not in the source; previous value kept',
+};
+
+export function LibraryDialog({ library, custom, config, onChangeCustom, onClose, initialKind = 'motor', initialModel = null, onUse, aiSettings, onAiSettings }: Props) {
   const t = useT();
   const [kind, setKind] = useState<ComponentKind>(initialKind);
   const [query, setQuery] = useState('');
@@ -88,6 +100,8 @@ export function LibraryDialog({ library, custom, config, onChangeCustom, onClose
     initialModel === null ? null : { ...fromConfig(initialKind, config), brand: '', model: initialModel || '' },
   );
   const [message, setMessage] = useState<string | null>(null);
+  // Where each value in the part form came from, when the assistant filled it.
+  const [marks, setMarks] = useState<Record<string, FieldMark>>({});
   const [undo, setUndo] = useState<Library | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const ref = useRef<HTMLDivElement>(null);
@@ -97,7 +111,17 @@ export function LibraryDialog({ library, custom, config, onChangeCustom, onClose
   useDialog(ref, dismiss);
   useEffect(() => {
     if (draft) draftRef.current?.querySelector('input')?.focus();
-  }, [draft === null]); // eslint-disable-line react-hooks/exhaustive-deps
+    setMarks({});
+  }, [draft === null, kind]); // eslint-disable-line react-hooks/exhaustive-deps
+  const issues = draft ? checkPart(kind, draft) : {};
+  const applyAi = (r: ExtractResult) => {
+    setDraft(r.values);
+    setMarks(r.marks);
+  };
+  const edit = (key: string, value: string) => {
+    setDraft({ ...draft, [key]: value });
+    if (marks[key]) setMarks(({ [key]: _, ...rest }) => rest);
+  };
 
   const items = fuzzyFilter(library[kind] as { id: string; brand: string; model: string; custom?: boolean; note?: string }[], query, (i) => `${i.brand} ${i.model}`, 500);
 
@@ -122,6 +146,8 @@ export function LibraryDialog({ library, custom, config, onChangeCustom, onClose
     }
     if (kind === 'battery' && item.form === 'cell') item.s = 1;
     if (kind === 'motor' && !item.v0) item.v0 = 10;
+    // Values that fail a physics check can still be saved, but the part keeps a visible note.
+    if (Object.keys(checkPart(kind, draft)).length) item.note = 'some values failed a physics check';
     if (errors.length) {
       setMessage(errors.join('. '));
       return;
@@ -197,21 +223,50 @@ export function LibraryDialog({ library, custom, config, onChangeCustom, onClose
         {draft && (
           <div className="card draft" ref={draftRef}>
             <p className="muted small">{t('Values start from your current build; change whatever differs. Custom parts are saved in this browser and can be exported as JSON.')}</p>
+            <AiFill
+              kind={kind}
+              draft={draft}
+              settings={aiSettings}
+              onSettings={onAiSettings}
+              onResult={applyAi}
+              onSwitchKind={(k) => {
+                setKind(k);
+                setDraft({ ...fromConfig(k, config), brand: draft.brand ?? '', model: draft.model ?? '' });
+              }}
+            />
             <div className="grid3">
-              <label className="field"><span className="field-label">{t('Brand')}</span><input value={draft.brand ?? ''} onChange={(e) => setDraft({ ...draft, brand: e.target.value })} /></label>
-              <label className="field"><span className="field-label">{t('Model')}</span><input value={draft.model ?? ''} onChange={(e) => setDraft({ ...draft, model: e.target.value })} /></label>
-              {FIELDS[kind].map((f) => (
-                <label key={f.key} className="field">
-                  <span className="field-label">{t(f.label)}</span>
-                  {f.type === 'select' ? (
-                    <select value={draft[f.key] ?? f.options![0].value} onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value })}>
-                      {f.options!.map((o) => <option key={o.value} value={o.value}>{t(o.label)}</option>)}
-                    </select>
-                  ) : (
-                    <input inputMode="decimal" value={draft[f.key] ?? ''} onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value })} />
-                  )}
-                </label>
-              ))}
+              <label className="field"><span className="field-label">{t('Brand')}</span><input value={draft.brand ?? ''} onChange={(e) => edit('brand', e.target.value)} /></label>
+              <label className="field"><span className="field-label">{t('Model')}</span><input value={draft.model ?? ''} onChange={(e) => edit('model', e.target.value)} /></label>
+              {FIELDS[kind].map((f) => {
+                const mark = marks[f.key];
+                const problems = issues[f.key] ?? [];
+                const noteId = `part-${f.key}-note`;
+                return (
+                  <label key={f.key} className={`field${mark ? ` ai-${mark.basis}` : ''}${problems.length ? ' suspicious' : ''}`}>
+                    <span className="field-label">{t(f.label)}</span>
+                    {f.type === 'select' ? (
+                      <select value={draft[f.key] ?? f.options![0].value} onChange={(e) => edit(f.key, e.target.value)} aria-describedby={mark || problems.length ? noteId : undefined}>
+                        {f.options!.map((o) => <option key={o.value} value={o.value}>{t(o.label)}</option>)}
+                      </select>
+                    ) : (
+                      <input inputMode="decimal" value={draft[f.key] ?? ''} onChange={(e) => edit(f.key, e.target.value)} aria-describedby={mark || problems.length ? noteId : undefined} />
+                    )}
+                    {(mark || problems.length > 0) && (
+                      <span id={noteId} className="field-note small">
+                        {mark && (
+                          <span className="ai-basis" title={mark.quote ? `“${mark.quote}”` : undefined}>
+                            ✦ {t(BASIS_NOTE[mark.basis])}
+                            {mark.quote && <q dir="auto">{mark.quote}</q>}
+                          </span>
+                        )}
+                        {problems.map((m, i) => (
+                          <span key={i} className="check-issue">⚠ {tm(m)}</span>
+                        ))}
+                      </span>
+                    )}
+                  </label>
+                );
+              })}
             </div>
             <div className="row">
               {onUse && <button className="btn primary small" onClick={() => save(true)}>{t('Save & use in this build')}</button>}

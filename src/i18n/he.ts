@@ -1,7 +1,9 @@
+import { AI_HE } from './ai';
 // Hebrew translation. Keys are the English UI strings; {placeholders} must be kept as they are.
 // Physical unit symbols (g, A, W, V, km/h…) stay in Latin letters, as is usual in Hebrew technical text.
 
 export const HE: Record<string, string> = {
+  ...AI_HE,
   // App shell
   'HoverLab — quadcopter calculator': 'HoverLab — מחשבון רחפנים',
   'Save configuration as': 'שמירת התצורה בשם',

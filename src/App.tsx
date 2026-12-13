@@ -23,6 +23,8 @@ import { ConfigPanel } from './ui/ConfigPanel';
 import { UnitsContext } from './ui/context';
 import { HelpDialog, type HelpTab } from './ui/HelpDialog';
 import { LibraryDialog } from './ui/LibraryDialog';
+import { AiSettingsDialog } from './ui/AiSettings';
+import { loadAiSettings, storeAiSettings, type AiSettings } from './ai/settings';
 import { OptimizerPanel } from './ui/OptimizerPanel';
 import { ResultsPanel, ResultsStrip } from './ui/ResultsPanel';
 import { TopBar, type FileAction, type View } from './ui/TopBar';
@@ -57,6 +59,12 @@ export default function App() {
   const toastTimer = useRef(0);
   const reqRef = useRef(0);
   const [helpTab, setHelpTab] = useState<HelpTab | null>(null);
+  const [ai, setAi] = useState<AiSettings>(loadAiSettings);
+  const [aiOpen, setAiOpen] = useState(false);
+  const updateAi = (s: AiSettings) => {
+    setAi(s);
+    storeAiSettings(s);
+  };
   const [view, setView] = useState<View>(() => (location.hash === '#optimizer' ? 'optimizer' : 'calc'));
 
   const library = useMemo(() => mergedLibrary(custom), [custom]);
@@ -258,6 +266,8 @@ export default function App() {
           fileName={fileHandle?.name ?? null}
           onExport={exportAs}
           onLibrary={() => setLibraryOpen({ kind: 'motor', model: null })}
+          aiOn={ai.provider !== 'off'}
+          onAssistant={() => setAiOpen(true)}
           onHelp={setHelpTab}
           onPrefs={setPrefs}
         />
@@ -304,6 +314,8 @@ export default function App() {
             config={config}
             initialKind={libraryOpen.kind}
             initialModel={libraryOpen.model}
+            aiSettings={ai}
+            onAiSettings={updateAi}
             onChangeCustom={updateCustom}
             onUse={(kind, part) => {
               const before = configRef.current;
@@ -313,6 +325,7 @@ export default function App() {
             onClose={() => setLibraryOpen(null)}
           />
         )}
+        {aiOpen && <AiSettingsDialog value={ai} onChange={updateAi} onClose={() => setAiOpen(false)} />}
         {helpTab && <HelpDialog initial={helpTab} onClose={() => setHelpTab(null)} />}
         <div className="toast-region" role="status" aria-live="polite">
           {toast && (
