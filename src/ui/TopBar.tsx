@@ -23,6 +23,7 @@ interface Props {
   onLibrary: () => void;
   aiOn: boolean;
   onAssistant: () => void;
+  assistantOpen: boolean;
   onHelp: (tab: 'start' | 'about') => void;
   onPrefs: (p: Prefs) => void;
 }
@@ -31,7 +32,7 @@ function closeMenu(el: HTMLElement) {
   el.closest('details')?.removeAttribute('open');
 }
 
-export function TopBar({ view, onView, config, saved, prefs, canExport, onLoad, onDeleteSaved, onFile, fileName, onExport, onLibrary, aiOn, onAssistant, onHelp, onPrefs }: Props) {
+export function TopBar({ view, onView, config, saved, prefs, canExport, onLoad, onDeleteSaved, onFile, fileName, onExport, onLibrary, aiOn, onAssistant, assistantOpen, onHelp, onPrefs }: Props) {
   const t = useT();
   const bar = useRef<HTMLElement>(null);
   // Menus close on a click elsewhere, on Escape, and when another menu opens.
@@ -111,7 +112,7 @@ export function TopBar({ view, onView, config, saved, prefs, canExport, onLoad, 
         <button className="btn" onClick={onLibrary}>
           <Icon name="library" size={16} /> {t('Library')}
         </button>
-        <button className="btn" onClick={onAssistant} title={aiOn ? t('Assistant is on') : t('Assistant is off')}>
+        <button className={`btn${assistantOpen ? ' active' : ''}`} onClick={onAssistant} aria-expanded={assistantOpen} title={aiOn ? t('Assistant is on') : t('Assistant is off')}>
           <span aria-hidden="true">✦</span> {t('Assistant')}
           <span className={`ai-dot${aiOn ? ' on' : ''}`} aria-hidden="true" />
         </button>

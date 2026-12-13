@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import type { ComponentKind } from '../data/components';
 import { applyExtraction, extractPrompt, extractSchema, type ExtractResult } from '../ai/partExtract';
 import { AiError, imageFromFile, requestJson, type AiImage } from '../ai/provider';
-import { AI_MODELS, aiReady, type AiSettings } from '../ai/settings';
+import { aiReady, describeProvider, type AiSettings } from '../ai/settings';
 import { tm, useT } from '../i18n';
 import { AiSettingsForm } from './AiSettings';
 
@@ -27,7 +27,7 @@ export function AiFill({ kind, draft, settings, onSettings, onResult, onSwitchKi
   const [image, setImage] = useState<{ img: AiImage; name: string } | null>(null);
   const abort = useRef<AbortController | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const providerName = settings.provider === 'chrome' ? t('the on-device model in Chrome (nothing leaves this computer)') : `Anthropic (${AI_MODELS.find((m) => m.id === settings.model)?.label ?? settings.model})`;
+  const providerName = describeProvider(settings, t);
 
   const addImage = async (file: File) => {
     try {

@@ -489,7 +489,8 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .ai-provider.active { border-color: var(--ai); background: var(--ai-tint); }
 .ai-provider input { margin-top: 3px; }
 .ai-key { display: flex; flex-direction: column; gap: 8px; }
-.ai-key .row input { flex: 1; }
+.ai-key .row input { flex: 1; min-width: 0; }
+.ai-key .row .btn { flex-shrink: 0; }
 .ai-check { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
 .ai-ok { color: var(--good); }
 .ai-fail { color: var(--danger); }
@@ -518,3 +519,38 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .field.ai-estimated .ai-basis, .field.ai-kept .ai-basis { color: var(--muted); font-style: italic; }
 .field.suspicious input, .field.suspicious select { border-color: var(--warn); }
 .check-issue { color: var(--warn); }
+
+/* Ask about this build: a side panel on wide screens, a bottom sheet on narrow ones. */
+.ask-panel { position: fixed; top: 0; inset-inline-end: 0; bottom: 0; width: min(440px, 100vw); z-index: 30; display: flex; flex-direction: column; gap: 8px; padding: 12px; background: var(--panel); border-inline-start: 1px solid var(--ai); box-shadow: var(--shadow); }
+@media (min-width: 1500px) { .app.ask-open { padding-inline-end: 440px; } }
+@media (max-width: 999px) { .ask-panel { top: auto; height: 78vh; width: 100vw; border-inline-start: 0; border-top: 1px solid var(--ai); border-radius: 14px 14px 0 0; } }
+.ask-head { display: flex; align-items: center; gap: 6px; }
+.ask-provider { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ask-setup { border: 1px solid var(--border); border-radius: 10px; padding: 10px; max-height: 55vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.ask-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+.ask-empty { display: flex; flex-direction: column; gap: 8px; }
+.ask-suggestions { display: flex; flex-wrap: wrap; gap: 6px; }
+.ask-turn { display: flex; flex-direction: column; gap: 6px; }
+.ask-turn.stale > :not(.ask-stale) { opacity: 0.55; }
+.ask-q { margin: 0; align-self: flex-end; max-width: 90%; background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 6px 10px; }
+.ask-steps { margin: 0; padding-inline-start: 4px; list-style: none; }
+.ask-a { background: var(--ai-tint); border: 1px solid var(--ai); border-radius: 10px; padding: 8px 10px; }
+.ask-a p, .ask-a ul { margin: 0 0 6px; }
+.ask-a p:last-child, .ask-a ul:last-child { margin-bottom: 0; }
+.ai-num { font-variant-numeric: tabular-nums; text-decoration: underline dotted var(--ai); text-underline-offset: 3px; }
+.ai-unverified { color: var(--muted); font-style: italic; text-decoration: underline dashed; }
+.ask-proposal { border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; background: var(--panel-2); }
+.ask-proposal p { margin: 0 0 6px; }
+.ask-proposal table { border-collapse: collapse; margin-bottom: 6px; font-variant-numeric: tabular-nums; }
+.ask-proposal th { text-align: start; font-weight: 500; padding-inline-end: 8px; }
+.ask-proposal td { padding-inline-end: 8px; white-space: nowrap; direction: ltr; unicode-bidi: isolate; }
+.ask-stale { margin: 0; }
+.ask-consent { padding: 8px 0 0; }
+.ask-input { display: flex; gap: 6px; align-items: flex-end; }
+.ask-input textarea { flex: 1; resize: none; padding: 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel-2); color: inherit; font: inherit; }
+.ask-input textarea:focus { border-color: var(--ai); outline: none; }
+.ask-usage { margin: 0; text-align: end; }
+.ask-why { margin-inline-start: 6px; border: 0; background: none; color: var(--ai); cursor: pointer; font-size: 12px; padding: 0 2px; }
+.ask-why:hover { text-decoration: underline; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media print { .ask-panel, .ask-why { display: none; } .app.ask-open { padding-inline-end: 0; } }
