@@ -18,11 +18,13 @@ interface Props {
   onSnapshot: () => void;
   onRemoveSnapshot: (id: string) => void;
   onChange: (c: Config) => void;
+  /** Opens the assistant with a question about one result. */
+  onAsk?: (question: string) => void;
 }
 
 const pct = (v: number) => `${fmtNum(v * 100, 0)} %`;
 
-export function ResultsPanel({ config, results: r, errors, snapshots, onSnapshot, onRemoveSnapshot, onChange }: Props) {
+export function ResultsPanel({ config, results: r, errors, snapshots, onSnapshot, onRemoveSnapshot, onChange, onAsk }: Props) {
   const system = useUnits();
   const t = useT();
   const errorCard = errors.length > 0 && (
@@ -100,6 +102,7 @@ export function ResultsPanel({ config, results: r, errors, snapshots, onSnapshot
           {r.warnings.map((w) => (
             <li key={w.code + w.message} className={w.severity}>
               <span aria-hidden>{w.severity === 'danger' ? '⛔' : '⚠️'}</span> {tm(w)}
+              {onAsk && <AskWhy text={tm(w)} onAsk={onAsk} />}
             </li>
           ))}
         </ul>
@@ -114,6 +117,7 @@ export function ResultsPanel({ config, results: r, errors, snapshots, onSnapshot
           {deriveInsights(config, r, system).map((i) => (
             <li key={i.code} className={i.tone}>
               <strong>{i.title}.</strong> {i.text}
+              {onAsk && <AskWhy text={`${i.title}. ${i.text}`} onAsk={onAsk} />}
             </li>
           ))}
         </ul>
@@ -272,5 +276,15 @@ export function ResultsStrip({ results: r, stale }: { results: Results | null; s
         {t('All results')} ↓
       </button>
     </div>
+  );
+}
+
+/** "Ask why" next to a warning or conclusion: opens the assistant with that result as the question. */
+function AskWhy({ text, onAsk }: { text: string; onAsk: (q: string) => void }) {
+  const t = useT();
+  return (
+    <button className="ask-why" onClick={() => onAsk(t('Explain this result and what I could change: “{text}”', { text }))} aria-label={t('Ask the assistant why: {text}', { text })}>
+      ✦ {t('Ask why')}
+    </button>
   );
 }

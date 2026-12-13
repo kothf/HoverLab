@@ -23,7 +23,7 @@ import { ConfigPanel } from './ui/ConfigPanel';
 import { UnitsContext } from './ui/context';
 import { HelpDialog, type HelpTab } from './ui/HelpDialog';
 import { LibraryDialog } from './ui/LibraryDialog';
-import { AiSettingsDialog } from './ui/AiSettings';
+import { AskPanel } from './ui/AskPanel';
 import { loadAiSettings, storeAiSettings, type AiSettings } from './ai/settings';
 import { OptimizerPanel } from './ui/OptimizerPanel';
 import { ResultsPanel, ResultsStrip } from './ui/ResultsPanel';
@@ -60,7 +60,12 @@ export default function App() {
   const reqRef = useRef(0);
   const [helpTab, setHelpTab] = useState<HelpTab | null>(null);
   const [ai, setAi] = useState<AiSettings>(loadAiSettings);
-  const [aiOpen, setAiOpen] = useState(false);
+  const [askOpen, setAskOpen] = useState(false);
+  const [askPending, setAskPending] = useState<{ text: string; id: number } | null>(null);
+  const askAbout = (text: string) => {
+    setAskOpen(true);
+    setAskPending({ text, id: Date.now() });
+  };
   const updateAi = (s: AiSettings) => {
     setAi(s);
     storeAiSettings(s);
@@ -248,7 +253,7 @@ export default function App() {
   return (
     <LangContext.Provider value={lang}>
     <UnitsContext.Provider value={prefs.units}>
-      <div className="app">
+      <div className={`app${askOpen ? ' ask-open' : ''}`}>
         <TopBar
           view={view}
           onView={(v) => {
@@ -267,7 +272,8 @@ export default function App() {
           onExport={exportAs}
           onLibrary={() => setLibraryOpen({ kind: 'motor', model: null })}
           aiOn={ai.provider !== 'off'}
-          onAssistant={() => setAiOpen(true)}
+          onAssistant={() => setAskOpen(!askOpen)}
+          assistantOpen={askOpen}
           onHelp={setHelpTab}
           onPrefs={setPrefs}
         />
@@ -301,6 +307,7 @@ export default function App() {
               onSnapshot={snapshot}
               onRemoveSnapshot={(id) => setSnapshots(snapshots.filter((s) => s.id !== id))}
               onChange={setConfig}
+              onAsk={askAbout}
             />
           </section>
         </main>
@@ -325,7 +332,18 @@ export default function App() {
             onClose={() => setLibraryOpen(null)}
           />
         )}
-        {aiOpen && <AiSettingsDialog value={ai} onChange={updateAi} onClose={() => setAiOpen(false)} />}
+        {askOpen && (
+          <AskPanel
+            config={config}
+            results={errors.length ? null : results}
+            library={library}
+            settings={ai}
+            onSettings={updateAi}
+            pending={askPending}
+            onApply={(c, title) => replaceBuild(c, t('Applied {name}', { name: title }))}
+            onClose={() => setAskOpen(false)}
+          />
+        )}
         {helpTab && <HelpDialog initial={helpTab} onClose={() => setHelpTab(null)} />}
         <div className="toast-region" role="status" aria-live="polite">
           {toast && (

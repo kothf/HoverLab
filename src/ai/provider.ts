@@ -53,6 +53,35 @@ export async function chromeStatus(): Promise<ChromeStatus> {
   }
 }
 
+/** Plain-text answer from the on-device model (no tools). */
+export async function chromeText(system: string, text: string, signal?: AbortSignal, onProgress?: (share: number) => void): Promise<string> {
+  const lm = chromeModel();
+  if (!lm) throw new AiError({ tpl: 'This browser has no built-in model. Use Chrome 148 or later on a desktop, or an Anthropic API key.' });
+  let session: ChromeSession;
+  try {
+    session = await lm.create({
+      initialPrompts: [{ role: 'system', content: system }],
+      expectedInputs: [{ type: 'text', languages: ['en'] }],
+      expectedOutputs: [{ type: 'text', languages: ['en'] }],
+      signal,
+      monitor(m: EventTarget) {
+        m.addEventListener('downloadprogress', (e) => onProgress?.((e as unknown as { loaded: number }).loaded));
+      },
+    });
+  } catch (e) {
+    if (signal?.aborted) throw new AiError({ tpl: 'Stopped.' }, true);
+    throw new AiError({ tpl: 'The on-device model could not start: {e}', vars: { e: String(e) } });
+  }
+  try {
+    return await session.prompt(text, { signal });
+  } catch (e) {
+    if (signal?.aborted) throw new AiError({ tpl: 'Stopped.' }, true);
+    throw new AiError({ tpl: 'The on-device model failed: {e}', vars: { e: String(e) } });
+  } finally {
+    session.destroy();
+  }
+}
+
 async function chromeJson(req: JsonRequest, onProgress?: (share: number) => void): Promise<unknown> {
   const lm = chromeModel();
   if (!lm) throw new AiError({ tpl: 'This browser has no built-in model. Use Chrome 148 or later on a desktop, or an Anthropic API key.' });
@@ -86,15 +115,35 @@ async function chromeJson(req: JsonRequest, onProgress?: (share: number) => void
 
 // ---------- Anthropic Messages API with the user's own key ----------
 
-async function anthropicJson(s: AiSettings, req: JsonRequest): Promise<unknown> {
+export async function anthropic(s: AiSettings) {
   // Loaded on first use so the calculator does not download the SDK unless the assistant is used.
   const { default: Anthropic } = await import('@anthropic-ai/sdk');
-  const client = new Anthropic({ apiKey: s.apiKey.trim(), dangerouslyAllowBrowser: true, maxRetries: 1 });
+  return { Anthropic, client: new Anthropic({ apiKey: s.apiKey.trim(), dangerouslyAllowBrowser: true, maxRetries: 1 }) };
+}
+
+/** Opus and Sonnet re-run a declined request on a fallback model server-side; Haiku has none. */
+export const fallbackParams = (s: AiSettings) =>
+  ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-fable-5-2'].includes(s.model) ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {};
+
+/** Maps an SDK error to one translated sentence. */
+export function anthropicError(e: unknown, Anthropic: Awaited<ReturnType<typeof anthropic>>['Anthropic'], s: AiSettings, signal?: AbortSignal): AiError {
+  if (e instanceof AiError) return e;
+  if (e instanceof Anthropic.APIUserAbortError || signal?.aborted) return new AiError({ tpl: 'Stopped.' }, true);
+  if (e instanceof Anthropic.AuthenticationError) return new AiError({ tpl: 'Anthropic rejected the API key. Check it in Assistant settings.' });
+  if (e instanceof Anthropic.PermissionDeniedError) return new AiError({ tpl: 'This API key may not use {model}. Pick another model in Assistant settings.', vars: { model: s.model } });
+  if (e instanceof Anthropic.RateLimitError) return new AiError({ tpl: 'Anthropic is limiting requests for this key. Wait a minute and try again.' });
+  if (e instanceof Anthropic.APIConnectionError) {
+    return new AiError(typeof navigator !== 'undefined' && navigator.onLine === false ? { tpl: 'You are offline. The assistant needs a connection; the calculator still works.' } : { tpl: 'Could not reach Anthropic. Check the connection and try again.' });
+  }
+  if (e instanceof Anthropic.APIError) return new AiError({ tpl: 'Anthropic returned an error ({status}). Try again later.', vars: { status: String(e.status ?? '?') } });
+  return new AiError({ tpl: 'The assistant failed: {e}', vars: { e: String(e) } });
+}
+
+async function anthropicJson(s: AiSettings, req: JsonRequest): Promise<unknown> {
+  const { Anthropic, client } = await anthropic(s);
   const content: Array<{ type: 'text'; text: string } | { type: 'image'; source: { type: 'base64'; media_type: AiImage['mediaType']; data: string } }> = [];
   if (req.image) content.push({ type: 'image', source: { type: 'base64', media_type: req.image.mediaType, data: req.image.data } });
   content.push({ type: 'text', text: req.text });
-  // Opus and Sonnet re-run a declined request on a fallback model server-side; Haiku has no server-side fallback.
-  const fallback = s.model === 'claude-haiku-5-5' ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const };
   try {
     const res = await client.beta.messages.create(
       {
@@ -103,7 +152,7 @@ async function anthropicJson(s: AiSettings, req: JsonRequest): Promise<unknown> 
         system: req.system,
         messages: [{ role: 'user', content }],
         output_config: { effort: 'low', format: { type: 'json_schema', schema: req.schema } },
-        ...fallback,
+        ...fallbackParams(s),
       },
       { signal: req.signal },
     );
@@ -116,16 +165,7 @@ async function anthropicJson(s: AiSettings, req: JsonRequest): Promise<unknown> 
       throw new AiError({ tpl: 'The answer could not be read. Try again, or paste less text.' });
     }
   } catch (e) {
-    if (e instanceof AiError) throw e;
-    if (e instanceof Anthropic.APIUserAbortError || req.signal?.aborted) throw new AiError({ tpl: 'Stopped.' }, true);
-    if (e instanceof Anthropic.AuthenticationError) throw new AiError({ tpl: 'Anthropic rejected the API key. Check it in Assistant settings.' });
-    if (e instanceof Anthropic.PermissionDeniedError) throw new AiError({ tpl: 'This API key may not use {model}. Pick another model in Assistant settings.', vars: { model: s.model } });
-    if (e instanceof Anthropic.RateLimitError) throw new AiError({ tpl: 'Anthropic is limiting requests for this key. Wait a minute and try again.' });
-    if (e instanceof Anthropic.APIConnectionError) {
-      throw new AiError(typeof navigator !== 'undefined' && navigator.onLine === false ? { tpl: 'You are offline. The assistant needs a connection; the calculator still works.' } : { tpl: 'Could not reach Anthropic. Check the connection and try again.' });
-    }
-    if (e instanceof Anthropic.APIError) throw new AiError({ tpl: 'Anthropic returned an error ({status}). Try again later.', vars: { status: String(e.status ?? '?') } });
-    throw new AiError({ tpl: 'The assistant failed: {e}', vars: { e: String(e) } });
+    throw anthropicError(e, Anthropic, s, req.signal);
   }
 }
 
@@ -135,6 +175,10 @@ export async function requestJson(s: AiSettings, req: JsonRequest, onProgress?: 
   if (s.provider === 'anthropic') {
     if (!s.apiKey.trim()) throw new AiError({ tpl: 'Add your Anthropic API key in Assistant settings first.' });
     return anthropicJson(s, req);
+  }
+  if (s.provider === 'openai') {
+    const { oaiJson } = await import('./openaiCompat');
+    return oaiJson(s, req);
   }
   throw new AiError({ tpl: 'The assistant is off. Turn it on in Assistant settings.' });
 }
