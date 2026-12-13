@@ -220,7 +220,7 @@ export function AskPanel({ config, results, library, settings, onSettings, pendi
 }
 
 /** Renders an answer: paragraphs, "- " bullets, **bold**, and every number marked by whether the engine produced it. */
-function Answer({ text, pool }: { text: string; pool: number[] }) {
+export function Answer({ text, pool }: { text: string; pool: number[] }) {
   const t = useT();
   const inline = (s: string) =>
     s.split(/(\*\*[^*]+\*\*)/g).map((part, i) => {

@@ -509,6 +509,7 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .ai-working { display: flex; gap: 8px; align-items: center; margin: 0; }
 .ai-list { margin: 0 0 6px; padding-inline-start: 18px; }
 .ai-list li { margin: 2px 0; }
+.ai-filter { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 6px 10px; border: 1px solid var(--ai); border-radius: 8px; background: var(--ai-tint); margin: 6px 0; }
 .ai-spinner { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--ai); border-top-color: transparent; animation: ai-spin 0.8s linear infinite; }
 @keyframes ai-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .ai-spinner { animation: none; } }
@@ -557,3 +558,7 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .ask-why:hover { text-decoration: underline; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media print { .ask-panel, .ask-why { display: none; } .app.ask-open { padding-inline-end: 0; } }
+@media print { .no-print { display: none !important; } }
+.ai-oneshot { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.ai-oneshot .ai-working .btn { margin-inline-start: 8px; }
+.report-summary .ask-a p { margin: 0 0 8px; }

@@ -200,6 +200,7 @@ function MissionTextSummary({ res, onUndo }: { res: MissionTextResult; onUndo: (
 /** Starting parameters for ArduPilot, Betaflight and INAV. */
 export function FcCard({ config: c, results: r }: { config: Config; results: Results }) {
   const t = useT();
+  const ai = useAi();
   const [fw, setFw] = useState<'ardupilot' | 'betaflight' | 'inav'>('ardupilot');
   const [copied, setCopied] = useState(false);
   const params = useMemo(() => fcParams(c, r), [c, r]);
@@ -235,6 +236,11 @@ export function FcCard({ config: c, results: r }: { config: Config; results: Res
         >
           {copied ? t('Copied') : t('Copy')}
         </button>
+        {ai && (
+          <button className="btn small ai-btn" onClick={() => ai.ask(t('Explain the {fw} parameters HoverLab suggests for this build: what each one does, why it has this value, and what to check before the first flight.', { fw: names[fw] }))}>
+            ✦ {t('Explain these parameters')}
+          </button>
+        )}
         <button className="btn small ghost" onClick={() => download(`${slug(c.name)}-${fw}.${fw === 'ardupilot' ? 'param' : 'txt'}`, text, 'text/plain')}>
           {t('Download')}
         </button>
