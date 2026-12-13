@@ -1,14 +1,17 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { EXAMPLE_MISSION, billOfMaterials, fcParams, planMission, type SensitivityRow } from '../engine/planning';
 import type { Config, MissionSegment, Results } from '../engine/types';
 import { download, slug } from '../lib/exporters';
 import { fmt, fmtNum, unit } from '../lib/units';
 import { sensEngine } from '../worker/engineClient';
-import { useUnits } from './context';
+import { useAi, useUnits } from './context';
+import { AiTextBox } from './AiTextBox';
+import { applyMissionText, missionPrompt, missionSchema, type MissionTextResult } from '../ai/missionText';
+import { requestJson } from '../ai/provider';
 import { HelpTip } from './HelpTip';
 import { tickText, type Snapshot } from './Charts';
-import { tName, useT } from '../i18n';
+import { LangContext, tName, tm, useT } from '../i18n';
 
 const pct = (v: number) => `${fmtNum(v * 100, 0)} %`;
 const signed = (v: number) => `${v > 0 ? '+' : ''}${fmtNum(v * 100, 0)} %`;
@@ -44,6 +47,17 @@ export function MissionCard({ config: c, onChange }: { config: Config; onChange:
   const segs = c.mission ?? [];
   const plan = useMemo(() => (segs.length ? planMission(c, segs) : null), [c, segs]);
   const set = (m: MissionSegment[]) => onChange({ ...c, mission: m });
+  const ai = useAi();
+  const lang = useContext(LangContext);
+  const latest = useRef(c);
+  latest.current = c;
+  const fromText = async (text: string, signal: AbortSignal, onProgress: (p: number) => void) => {
+    const raw = await requestJson(ai!.settings, { system: missionPrompt({ en: 'English', ru: 'Russian', he: 'Hebrew' }[lang]), text, schema: missionSchema(), signal }, onProgress);
+    const res = applyMissionText(raw);
+    const before = latest.current;
+    if (res.segments.length) onChange({ ...before, mission: res.segments });
+    return <MissionTextSummary res={res} onUndo={() => onChange({ ...latest.current, mission: before.mission ?? [] })} />;
+  };
   const setSeg = (i: number, p: Partial<MissionSegment>) => set(segs.map((s, j) => (j === i ? { ...s, ...p } : s)));
   const kinds: { value: MissionSegment['kind']; label: string }[] = [
     { value: 'climb', label: 'Climb' },
@@ -144,12 +158,42 @@ export function MissionCard({ config: c, onChange }: { config: Config; onChange:
           </ResponsiveContainer>
         </div>
       )}
+      <AiTextBox
+        title={t('Describe the flight')}
+        hint={t('Say where it flies; the assistant writes the legs and HoverLab works out the energy.')}
+        placeholder={t('For example: “Climb to 80 m, fly 3 km out against a 4 m/s wind at 12 m/s, circle for 5 minutes, come back and land”')}
+        sendLabel={t('Write the legs')}
+        workingLabel={t('Reading your description…')}
+        run={fromText}
+      />
       <div className="row wrap">
         <button className="btn small" onClick={() => set([...segs, { kind: 'cruise', value: 1, speed: 10, wind: 0 }])}>{t('+ Add leg')}</button>
         <button className="btn small ghost" onClick={() => set(EXAMPLE_MISSION)}>{t('Load example mission')}</button>
         {segs.length > 0 && <button className="btn small ghost" onClick={() => set([])}>{t('Clear')}</button>}
       </div>
     </div>
+  );
+}
+
+function MissionTextSummary({ res, onUndo }: { res: MissionTextResult; onUndo: () => void }) {
+  const t = useT();
+  return (
+    <>
+      <p className="ai-summary">
+        {res.segments.length ? t('Legs written from your description: {n}. The table above replaced the earlier legs.', { n: res.segments.length }) : t('No flight legs were found in the description. The mission is unchanged.')}
+      </p>
+      {res.refused.length + res.notes.length > 0 && (
+        <ul className="ai-list">
+          {res.refused.map((m, i) => <li key={`r${i}`} className="ai-fail">{tm(m)}</li>)}
+          {res.notes.map((m, i) => <li key={`n${i}`}>{tm(m)}</li>)}
+        </ul>
+      )}
+      {res.notCovered.length > 0 && <p className="muted">{t('Not in the plan: {list}.', { list: res.notCovered.join('; ') })}</p>}
+      <div className="row wrap">
+        <span className="muted">{t('Time, energy and reserve come from the physics engine, not the assistant.')}</span>
+        {res.segments.length > 0 && <button type="button" className="btn small ghost" onClick={onUndo}>{t('Undo')}</button>}
+      </div>
+    </>
   );
 }
 

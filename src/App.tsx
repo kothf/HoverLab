@@ -20,7 +20,7 @@ import {
 import type { Snapshot } from './ui/Charts';
 import { applyPart } from './ui/applyPart';
 import { ConfigPanel } from './ui/ConfigPanel';
-import { UnitsContext } from './ui/context';
+import { AiContext, UnitsContext } from './ui/context';
 import { HelpDialog, type HelpTab } from './ui/HelpDialog';
 import { LibraryDialog } from './ui/LibraryDialog';
 import { AskPanel } from './ui/AskPanel';
@@ -253,6 +253,7 @@ export default function App() {
   return (
     <LangContext.Provider value={lang}>
     <UnitsContext.Provider value={prefs.units}>
+    <AiContext.Provider value={{ settings: ai, onSettings: updateAi, ask: askAbout }}>
       <div className={`app${askOpen ? ' ask-open' : ''}`}>
         <TopBar
           view={view}
@@ -366,6 +367,7 @@ export default function App() {
           )}
         </div>
       </div>
+    </AiContext.Provider>
     </UnitsContext.Provider>
     </LangContext.Provider>
   );

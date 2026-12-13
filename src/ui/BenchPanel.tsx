@@ -9,6 +9,7 @@ import { parseLog, summarizeLog, type LogSummary } from '../lib/logImport';
 import { LAYOUTS } from '../engine/physics';
 import { hoverAt, buildDrive, sum, weightBreakdown } from '../engine/simulate';
 import { useT } from '../i18n';
+import { useAi } from './context';
 
 interface Props {
   config: Config;
@@ -56,6 +57,21 @@ export function BenchPanel({ config: c, onChange }: Props) {
   const modelHover = log && 'summary' in log ? hoverAt(buildDrive(c), sum(weightBreakdown(c))) : null;
   const thermal = bench.thermal ?? { minutes: 5, temp: 0, ambient: c.env.temperature };
 
+  const ai = useAi();
+  const diagnose = () => {
+    const logLine =
+      log && 'summary' in log
+        ? ' ' + t('From the flight log {name}: hover at {a} throttle and {b}; the model says {c} and {d}.', {
+            name: log.name,
+            a: `${fmtNum(log.summary.hoverThrottle * 100, 0)} %`,
+            b: log.summary.hoverCurrent != null ? `${fmtNum(log.summary.hoverCurrent, 1)} ${t('A')}` : '—',
+            c: modelHover ? `${fmtNum(modelHover.throttle * 100, 0)} %` : '—',
+            d: modelHover ? `${fmtNum(modelHover.batteryCurrent, 1)} ${t('A')}` : '—',
+          })
+        : '';
+    ai?.ask(t('Diagnose my bench test: why do the measurements differ from the model, what are the likely causes in order, and what should I measure next?') + logLine);
+  };
+  const canDiagnose = bench.rows.some(usableRow) || (log != null && 'summary' in log);
   const set = (b: Partial<BenchData>) => onChange({ ...c, bench: { ...bench, ...b } });
   const setRow = (i: number, patch: Partial<BenchRow>) => set({ rows: bench.rows.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
   const fit = () => {
@@ -129,6 +145,11 @@ export function BenchPanel({ config: c, onChange }: Props) {
         <button className="btn small primary" disabled={!bench.rows.some(usableRow)} onClick={fit}>
           {t('Fit model to bench')}
         </button>
+        {ai && canDiagnose && (
+          <button className="btn small ai-btn" onClick={diagnose}>
+            ✦ {t('Diagnose with the assistant')}
+          </button>
+        )}
         <label className="small check">
           <input type="checkbox" checked={erpm} onChange={(e) => setErpm(e.target.checked)} /> {t('RPM column is eRPM from ESC telemetry ({p} poles)', { p: poles })}
         </label>
